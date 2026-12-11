@@ -1,86 +1,100 @@
-# MiniMall Management System
+# MiniMall Management System (MiniPOS)
 
-Hệ thống quản lý chuỗi cửa hàng tiện lợi MiniMall, bao gồm hai phân hệ chính:
-- **Backend:** Xây dựng bằng Node.js, Express và MongoDB Atlas.
-- **Frontend:** Giao diện ứng dụng người dùng (Thu ngân & Quản lý).
+Hệ thống quản lý bán hàng và kho cho chuỗi cửa hàng tiện lợi MiniMall, gồm 2 phân hệ:
+- **Backend:** Node.js, Express, MongoDB Atlas (Replica Set cho Transaction ACID), JWT Authentication.
+- **Frontend:** Next.js (App Router), Ant Design, `react-to-print` (in hóa đơn nhiệt 80mm).
+
+Xem tài liệu phân tích Use Cases tại: [`docs/USE_CASES.md`](docs/USE_CASES.md)
 
 ---
 
-## Cấu trúc tổng thể dự án
+## Cấu trúc dự án
 
-```
+```text
 .
-├── backend/                        # Toàn bộ mã nguồn máy chủ & API
-│   ├── config/                     # Cấu hình kết nối cơ sở dữ liệu
-│   │   └── db.js
-│   ├── controllers/                # Logic điều khiển cho từng phân hệ
-│   │   ├── category.controller.js
-│   │   ├── product.controller.js
-│   │   ├── inventory.controller.js
-│   │   └── order.controller.js
-│   ├── models/                     # Data Schema Mongoose
-│   │   ├── category.model.js
-│   │   ├── product.model.js
-│   │   ├── inventory.model.js
-│   │   ├── order.model.js
-│   │   └── orderDetail.model.js
-│   ├── routes/                     # Định tuyến API
-│   │   ├── category.routes.js
-│   │   ├── product.routes.js
-│   │   ├── inventory.routes.js
-│   │   └── order.routes.js
-│   ├── test/                       # Kịch bản kiểm thử tự động
-│   │   ├── test-api.js
-│   │   └── test-order.js
-│   ├── .env.example                # Mẫu biến môi trường Backend
-│   ├── package.json                # Dependencies & scripts của Backend
-│   └── server.js                   # Entry point của Express server
-│
-├── frontend/                       # Mã nguồn giao diện người dùng
-│   └── README.md
-│
-├── .gitignore                      # Cấu hình bỏ qua các tệp nhạy cảm
-└── README.md                       # Tài liệu tổng quan dự án
+├── backend/
+│   ├── config/              # Kết nối MongoDB
+│   ├── controllers/         # Xử lý nghiệp vụ Auth, Danh mục, Sản phẩm, Kho FEFO, Đơn hàng
+│   ├── middleware/          # verifyToken (check JWT + isActive), isAdmin, loginRateLimiter
+│   ├── models/              # Schema Mongoose (User, Category, Product, Inventory, Order, OrderDetail)
+│   ├── routes/              # Định tuyến API có phân quyền
+│   ├── scripts/             # Script khởi tạo tài khoản Admin gốc (seedAdmin.js)
+│   ├── test/                # Kịch bản kiểm thử tự động (test-auth, test-api, test-order)
+│   ├── .env.example
+│   ├── package.json
+│   └── server.js
+├── frontend/
+│   ├── app/                 # Next.js App Router (layout.js, page.js phân quyền & logout)
+│   ├── components/          # LoginScreen, AdminScreen, PosScreen (POS + QR + In hóa đơn)
+│   └── package.json
+├── docs/
+│   └── USE_CASES.md         # Tài liệu đặc tả Use Case & Sơ đồ Mermaid
+├── .gitignore
+└── README.md
 ```
 
 ---
 
-## Hướng dẫn khởi chạy Backend
+## Hướng dẫn cài đặt và chạy ở Local
 
-### 1. Di chuyển vào thư mục Backend
+> **Lưu ý MongoDB:** Chức năng tạo đơn hàng và hủy đơn sử dụng MongoDB Multi-Document Transaction nên yêu cầu kết nối tới **MongoDB Atlas** hoặc **MongoDB Replica Set** (và nhớ thêm IP của máy vào Network Access / IP Whitelist trên Atlas).
+
+### Bước 1: Cài đặt & chạy Backend
+
 ```bash
 cd backend
-```
-
-### 2. Cài đặt thư viện dependencies
-```bash
 npm install
 ```
 
-### 3. Cấu hình biến môi trường
-Tạo file `.env` từ `.env.example`:
+Tạo file `backend/.env` (copy từ `backend/.env.example`):
+
 ```env
 PORT=5000
 MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/minipos?retryWrites=true&w=majority
+JWT_SECRET=minipos_super_secret_jwt_key_2026
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=123
 ```
 
-### 4. Khởi động Backend
+Khởi tạo tài khoản **Admin** đầu tiên vào Database:
+
 ```bash
-# Môi trường phát triển
+npm run seed:admin
+```
+
+Khởi động máy chủ Backend (mặc định tại `http://127.0.0.1:5000`):
+
+```bash
 npm run dev
-
-# Môi trường chạy trực tiếp
-npm start
 ```
 
-### 5. Chạy kiểm thử tự động
+*(Tùy chọn)* Chạy kiểm thử tự động Backend ở một terminal khác (khi server đang chạy):
+
 ```bash
-# Chạy toàn bộ các bài test
-npm test
-
-# Chạy riêng kiểm thử hàng hóa & danh mục
+cd backend
+npm run test:auth
 npm run test:catalog
-
-# Chạy riêng kiểm thử đặt hàng, trừ tồn kho và rollback
 npm run test:order
 ```
+
+---
+
+### Bước 2: Cài đặt & chạy Frontend
+
+Mở một terminal mới tại thư mục gốc dự án:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Truy cập giao diện tại: **http://localhost:3000**
+
+---
+
+## Tài khoản kiểm thử mặc định
+
+Sau khi chạy `npm run seed:admin`:
+- **Admin:** `username: admin` / `password: 123` (vào màn hình Quản lý Hàng hóa).
+- **Cashier:** Tạo tài khoản nhân viên thu ngân mới bằng API `POST /api/auth/register` (sử dụng JWT Token của Admin) hoặc chạy `npm run test:auth` để tự động tạo tài khoản mẫu `cashier` / `123` (vào màn hình Thu ngân POS).

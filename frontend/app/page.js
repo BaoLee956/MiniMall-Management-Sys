@@ -1,12 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { message } from 'antd';
 import LoginScreen from '@/components/LoginScreen';
 import AdminScreen from '@/components/AdminScreen';
 import PosScreen from '@/components/PosScreen';
 
 export default function Home() {
   const [userRole, setUserRole] = useState(null);
+  const [messageApi, contextHolder] = message.useMessage();
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -20,14 +22,23 @@ export default function Home() {
     setUserRole(role);
   };
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('role');
+    sessionStorage.removeItem('minipos_cart');
+    setUserRole(null);
+  }, []);
+
+  const handleUnauthorized = useCallback(() => {
     localStorage.removeItem('token');
     localStorage.removeItem('role');
     setUserRole(null);
-  };
+    messageApi.warning('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!');
+  }, [messageApi]);
 
   return (
     <>
+      {contextHolder}
       {userRole !== null && (
         <button
           onClick={handleLogout}
@@ -50,8 +61,8 @@ export default function Home() {
         </button>
       )}
       {userRole === null && <LoginScreen onLoginSuccess={handleLoginSuccess} />}
-      {userRole === 'Admin' && <AdminScreen />}
-      {userRole === 'Cashier' && <PosScreen />}
+      {userRole === 'Admin' && <AdminScreen onUnauthorized={handleUnauthorized} />}
+      {userRole === 'Cashier' && <PosScreen onUnauthorized={handleUnauthorized} />}
     </>
   );
 }

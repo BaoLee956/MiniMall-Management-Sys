@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Table,
   Button,
@@ -16,7 +16,7 @@ import {
 const { Title } = Typography;
 const API_BASE = 'http://127.0.0.1:5000/api';
 
-export default function AdminScreen() {
+export default function AdminScreen({ onUnauthorized }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -25,10 +25,24 @@ export default function AdminScreen() {
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
-  const fetchProducts = async () => {
+  const getAuthHeaders = () => {
+    const token = localStorage.getItem('token');
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  };
+
+  const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE}/products`);
+      const response = await fetch(`${API_BASE}/products`, {
+        headers: getAuthHeaders(),
+      });
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
       const result = await response.json();
       if (result.success) {
         setProducts(result.data);
@@ -40,11 +54,17 @@ export default function AdminScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [messageApi, onUnauthorized]);
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
-      const response = await fetch(`${API_BASE}/categories`);
+      const response = await fetch(`${API_BASE}/categories`, {
+        headers: getAuthHeaders(),
+      });
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
       const result = await response.json();
       if (result.success) {
         setCategories(result.data);
@@ -54,12 +74,12 @@ export default function AdminScreen() {
     } catch (error) {
       messageApi.error('Lỗi kết nối máy chủ khi lấy danh sách danh mục');
     }
-  };
+  }, [messageApi, onUnauthorized]);
 
   useEffect(() => {
     fetchProducts();
     fetchCategories();
-  }, []);
+  }, [fetchProducts, fetchCategories]);
 
   const handleOpenModal = () => {
     setIsModalOpen(true);
@@ -83,11 +103,14 @@ export default function AdminScreen() {
 
       const response = await fetch(`${API_BASE}/products`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify(payload),
       });
+
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
 
       const result = await response.json();
 

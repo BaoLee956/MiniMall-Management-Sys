@@ -4,13 +4,29 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import { Radio } from 'antd';
 
-const ReceiptTemplate = React.forwardRef(({ cart, totalAmount, date }, ref) => {
+const API_BASE = 'http://127.0.0.1:5000/api';
+const CART_STORAGE_KEY = 'minipos_cart';
+
+const generateIdempotencyKey = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `order-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
+
+const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
+  const items = orderData ? orderData.items : [];
+  const totalAmount = orderData ? orderData.totalAmount : 0;
+  const date = orderData ? orderData.date : '';
+  const orderId = orderData ? orderData.orderId : '';
+  const cashierName = orderData ? orderData.cashierName : '';
+
   return (
     <div
       ref={ref}
       style={{
-        width: '300px',
-        padding: '16px',
+        width: '72mm',
+        padding: '12px',
         fontFamily: 'Arial, Helvetica, sans-serif',
         color: '#000',
         backgroundColor: '#fff',
@@ -19,18 +35,28 @@ const ReceiptTemplate = React.forwardRef(({ cart, totalAmount, date }, ref) => {
         boxSizing: 'border-box',
       }}
     >
-      <div style={{ textAlign: 'center', marginBottom: '12px' }}>
-        <h3 style={{ margin: '0 0 4px', fontSize: '18px', fontWeight: 'bold' }}>
+      <div style={{ textAlign: 'center', marginBottom: '10px' }}>
+        <h3 style={{ margin: '0 0 4px', fontSize: '17px', fontWeight: 'bold' }}>
           MINIPOS STORE
         </h3>
-        <p style={{ margin: 0, fontSize: '12px' }}>
+        {orderId && (
+          <p style={{ margin: '0 0 2px', fontSize: '11px' }}>
+            Mã đơn: {orderId}
+          </p>
+        )}
+        {cashierName && (
+          <p style={{ margin: '0 0 2px', fontSize: '11px' }}>
+            Thu ngân: {cashierName}
+          </p>
+        )}
+        <p style={{ margin: 0, fontSize: '11px' }}>
           Thời gian in: {date || new Date().toLocaleString('vi-VN')}
         </p>
       </div>
 
       <div style={{ borderBottom: '1px dashed #000', marginBottom: '8px' }}></div>
 
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
         <thead>
           <tr style={{ borderBottom: '1px solid #000' }}>
             <th style={{ textAlign: 'left', paddingBottom: '4px' }}>Tên món</th>
@@ -39,20 +65,19 @@ const ReceiptTemplate = React.forwardRef(({ cart, totalAmount, date }, ref) => {
           </tr>
         </thead>
         <tbody>
-          {cart &&
-            cart.map((item) => (
-              <tr key={item._id} style={{ borderBottom: '1px dotted #ccc' }}>
-                <td style={{ padding: '4px 0', maxWidth: '140px', wordBreak: 'break-word' }}>
-                  {item.name}
-                </td>
-                <td style={{ textAlign: 'center', padding: '4px 0' }}>
-                  {item.quantity}
-                </td>
-                <td style={{ textAlign: 'right', padding: '4px 0' }}>
-                  {(item.retailPrice * item.quantity).toLocaleString('vi-VN')} đ
-                </td>
-              </tr>
-            ))}
+          {items.map((item, idx) => (
+            <tr key={item.productId || idx} style={{ borderBottom: '1px dotted #ccc' }}>
+              <td style={{ padding: '4px 0', maxWidth: '125px', wordBreak: 'break-word' }}>
+                {item.name}
+              </td>
+              <td style={{ textAlign: 'center', padding: '4px 0' }}>
+                {item.quantity}
+              </td>
+              <td style={{ textAlign: 'right', padding: '4px 0' }}>
+                {Number(item.subTotal || 0).toLocaleString('vi-VN')} đ
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
@@ -62,18 +87,18 @@ const ReceiptTemplate = React.forwardRef(({ cart, totalAmount, date }, ref) => {
         style={{
           display: 'flex',
           justifyContent: 'space-between',
-          fontSize: '16px',
+          fontSize: '15px',
           fontWeight: 'bold',
-          margin: '12px 0',
+          margin: '10px 0',
         }}
       >
         <span>Tổng tiền:</span>
-        <span>{(totalAmount || 0).toLocaleString('vi-VN')} đ</span>
+        <span>{Number(totalAmount || 0).toLocaleString('vi-VN')} đ</span>
       </div>
 
       <div style={{ borderBottom: '1px dashed #000', margin: '8px 0' }}></div>
 
-      <div style={{ textAlign: 'center', marginTop: '12px', fontSize: '12px' }}>
+      <div style={{ textAlign: 'center', marginTop: '10px', fontSize: '12px' }}>
         <p style={{ margin: 0, fontWeight: 'bold' }}>
           Cảm ơn quý khách
         </p>
@@ -84,12 +109,23 @@ const ReceiptTemplate = React.forwardRef(({ cart, totalAmount, date }, ref) => {
 
 ReceiptTemplate.displayName = 'ReceiptTemplate';
 
-export default function PosScreen() {
+export default function PosScreen({ onUnauthorized }) {
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
+  const [cartHydrated, setCartHydrated] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [lastOrderData, setLastOrderData] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState('');
   const componentRef = useRef(null);
+
+  const getAuthHeaders = () => {
+    const token = localStorage.getItem('token');
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  };
 
   const handlePrint = useReactToPrint({
     contentRef: componentRef,
@@ -103,9 +139,38 @@ export default function PosScreen() {
   };
 
   useEffect(() => {
+    try {
+      const savedCart = sessionStorage.getItem(CART_STORAGE_KEY);
+      if (savedCart) {
+        const parsed = JSON.parse(savedCart);
+        if (Array.isArray(parsed)) {
+          setCart(parsed);
+        }
+      }
+    } catch {
+      sessionStorage.removeItem(CART_STORAGE_KEY);
+    } finally {
+      setCartHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!cartHydrated) return;
+    try {
+      sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {}
+  }, [cart, cartHydrated]);
+
+  useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/products');
+        const response = await fetch(`${API_BASE}/products`, {
+          headers: getAuthHeaders(),
+        });
+        if (response.status === 401) {
+          if (onUnauthorized) onUnauthorized();
+          return;
+        }
         const result = await response.json();
         if (result.success) {
           setProducts(result.data);
@@ -115,7 +180,7 @@ export default function PosScreen() {
       }
     };
     fetchProducts();
-  }, []);
+  }, [onUnauthorized]);
 
   const handleAddToCart = (product) => {
     setCart((prevCart) => {
@@ -127,6 +192,7 @@ export default function PosScreen() {
       }
       return [...prevCart, { ...product, quantity: 1 }];
     });
+    setIdempotencyKey('');
   };
 
   const handleUpdateQuantity = (productId, amount) => {
@@ -140,45 +206,77 @@ export default function PosScreen() {
         })
         .filter((item) => item.quantity > 0);
     });
+    setIdempotencyKey('');
   };
 
   const totalAmount = cart.reduce((sum, item) => sum + item.retailPrice * item.quantity, 0);
 
   const handleCheckout = async () => {
+    if (submitting) return;
     if (cart.length === 0) {
       alert('Giỏ hàng đang trống!');
       return;
     }
 
+    const activeKey = idempotencyKey || generateIdempotencyKey();
+    if (!idempotencyKey) {
+      setIdempotencyKey(activeKey);
+    }
+
     const orderPayload = {
-      cashierId: '65a000000000000000000001',
       paymentMethod,
+      idempotencyKey: activeKey,
       items: cart.map((item) => ({
         productId: item._id,
         quantity: item.quantity,
-        unitPrice: item.retailPrice,
       })),
     };
 
+    setSubmitting(true);
     try {
-      const response = await fetch('http://localhost:5000/api/orders', {
+      const response = await fetch(`${API_BASE}/orders`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify(orderPayload),
       });
 
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+
       const result = await response.json();
 
-      if (response.status === 201 || (response.ok && result.success)) {
+      if ((response.status === 201 || response.ok) && result.success) {
+        const serverOrder = result.data?.order;
+        const serverDetails = result.data?.details || [];
+
         setLastOrderData({
-          cart: [...cart],
-          totalAmount,
-          date: new Date().toLocaleString('vi-VN'),
-          paymentMethod,
+          orderId: serverOrder?._id || '',
+          cashierName: serverOrder?.cashierId?.username || '',
+          totalAmount: serverOrder?.totalAmount ?? totalAmount,
+          date: serverOrder?.createdAt
+            ? new Date(serverOrder.createdAt).toLocaleString('vi-VN')
+            : new Date().toLocaleString('vi-VN'),
+          paymentMethod: serverOrder?.paymentMethod || paymentMethod,
+          items:
+            serverDetails.length > 0
+              ? serverDetails.map((d) => ({
+                  productId: d.productId?._id || d.productId,
+                  name: d.productId?.name || 'Sản phẩm',
+                  quantity: d.quantity,
+                  subTotal: d.subTotal,
+                }))
+              : cart.map((c) => ({
+                  productId: c._id,
+                  name: c.name,
+                  quantity: c.quantity,
+                  subTotal: c.retailPrice * c.quantity,
+                })),
         });
         setCart([]);
+        setIdempotencyKey('');
+        sessionStorage.removeItem(CART_STORAGE_KEY);
         alert('Thanh toán thành công');
       } else {
         alert(`Lỗi thanh toán: ${result.message}`);
@@ -186,6 +284,8 @@ export default function PosScreen() {
     } catch (error) {
       console.error('Lỗi kết nối máy chủ:', error);
       alert('Lỗi kết nối máy chủ!');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -389,19 +489,20 @@ export default function PosScreen() {
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
               onClick={handleCheckout}
+              disabled={submitting}
               style={{
                 flex: 1,
                 padding: '14px',
-                backgroundColor: '#52c41a',
+                backgroundColor: submitting ? '#95de64' : '#52c41a',
                 color: 'white',
                 border: 'none',
                 borderRadius: '5px',
                 fontSize: '16px',
                 fontWeight: 'bold',
-                cursor: 'pointer',
+                cursor: submitting ? 'wait' : 'pointer',
               }}
             >
-              Thanh Toán
+              {submitting ? 'Đang xử lý...' : 'Thanh Toán'}
             </button>
             <button
               onClick={handlePrintReceipt}
@@ -425,12 +526,7 @@ export default function PosScreen() {
       </div>
 
       <div style={{ display: 'none' }}>
-        <ReceiptTemplate
-          ref={componentRef}
-          cart={lastOrderData ? lastOrderData.cart : []}
-          totalAmount={lastOrderData ? lastOrderData.totalAmount : 0}
-          date={lastOrderData ? lastOrderData.date : ''}
-        />
+        <ReceiptTemplate ref={componentRef} orderData={lastOrderData} />
       </div>
     </div>
   );

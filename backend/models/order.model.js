@@ -28,9 +28,24 @@ const orderSchema = new mongoose.Schema(
       ref: 'User',
       required: [true, 'Thu ngân là bắt buộc'],
     },
-    customerId: {
+    idempotencyKey: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+    },
+    cancelReason: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    cancelledBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Customer',
+      ref: 'User',
+      default: null,
+    },
+    cancelledAt: {
+      type: Date,
       default: null,
     },
   },

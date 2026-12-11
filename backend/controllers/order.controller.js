@@ -4,96 +4,188 @@ import OrderDetail from '../models/orderDetail.model.js';
 import Inventory from '../models/inventory.model.js';
 import Product from '../models/product.model.js';
 
+const ALLOWED_PAYMENT_METHODS = ['CASH', 'CARD', 'TRANSFER', 'BANKING', 'MOMO'];
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
 export const createOrder = async (req, res) => {
+  const { paymentMethod, items, idempotencyKey } = req.body;
+  const cashierId = req.user?.id;
+
+  if (!cashierId) {
+    return res.status(401).json({
+      success: false,
+      message: 'Không xác định được thông tin thu ngân',
+      data: null,
+    });
+  }
+
+  if (typeof paymentMethod !== 'string' || !ALLOWED_PAYMENT_METHODS.includes(paymentMethod)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Phương thức thanh toán không hợp lệ',
+      data: null,
+    });
+  }
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Danh sách sản phẩm là bắt buộc',
+      data: null,
+    });
+  }
+
+  const cleanIdempotencyKey =
+    typeof idempotencyKey === 'string' && idempotencyKey.trim()
+      ? idempotencyKey.trim()
+      : null;
+
+  if (cleanIdempotencyKey) {
+    const existingOrder = await Order.findOne({ idempotencyKey: cleanIdempotencyKey }).populate(
+      'cashierId',
+      'username role'
+    );
+    if (existingOrder) {
+      const existingDetails = await OrderDetail.find({ orderId: existingOrder._id }).populate(
+        'productId',
+        'name barcode retailPrice'
+      );
+      return res.status(200).json({
+        success: true,
+        message: 'Hóa đơn đã được ghi nhận trước đó',
+        data: { order: existingOrder, details: existingDetails },
+      });
+    }
+  }
+
+  const mergedMap = new Map();
+  for (const rawItem of items) {
+    if (
+      !rawItem ||
+      typeof rawItem.productId !== 'string' ||
+      !mongoose.Types.ObjectId.isValid(rawItem.productId) ||
+      !Number.isInteger(rawItem.quantity) ||
+      rawItem.quantity <= 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mỗi sản phẩm phải có mã hợp lệ và số lượng là số nguyên lớn hơn 0',
+        data: null,
+      });
+    }
+    const prevQty = mergedMap.get(rawItem.productId) || 0;
+    mergedMap.set(rawItem.productId, prevQty + rawItem.quantity);
+  }
+
+  const normalizedItems = Array.from(mergedMap.entries()).map(([productId, quantity]) => ({
+    productId,
+    quantity,
+  }));
+
   const session = await mongoose.startSession();
 
   try {
     let createdOrder;
+    const now = new Date();
 
     await session.withTransaction(async () => {
-      const { paymentMethod, items, customerId, cashierId } = req.body;
-
-      if (!paymentMethod || !items || !Array.isArray(items) || items.length === 0) {
-        throw new Error('Phương thức thanh toán và danh sách sản phẩm là bắt buộc');
-      }
-
-      if (!cashierId) {
-        throw new Error('Thông tin thu ngân là bắt buộc');
-      }
-
       let totalAmount = 0;
 
-      for (const item of items) {
-        if (!item.productId || !item.quantity || item.quantity <= 0) {
-          throw new Error('Mỗi sản phẩm phải có mã sản phẩm và số lượng hợp lệ');
-        }
-
+      for (const item of normalizedItems) {
         const product = await Product.findById(item.productId).session(session);
-        if (!product) {
-          throw new Error(`Sản phẩm với ID ${item.productId} không tồn tại`);
+        if (!product || !product.isActive) {
+          throw new Error(`Sản phẩm với ID ${item.productId} không tồn tại hoặc đã ngừng kinh doanh`);
         }
 
+        item.productName = product.name;
         item.unitPrice = product.retailPrice;
         item.subTotal = product.retailPrice * item.quantity;
         totalAmount += item.subTotal;
       }
 
-      const [order] = await Order.create(
-        [
-          {
-            totalAmount,
-            paymentMethod,
-            cashierId,
-            customerId: customerId || null,
-            status: 'COMPLETED',
-          },
-        ],
-        { session }
-      );
-
-      const orderDetailDocs = items.map((item) => ({
-        orderId: order._id,
-        productId: item.productId,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        subTotal: item.subTotal,
-      }));
-
-      await OrderDetail.insertMany(orderDetailDocs, { session });
-
-      for (const item of items) {
+      for (const item of normalizedItems) {
         let remainingQty = item.quantity;
 
-        const batches = await Inventory.find({
+        const expiringBatches = await Inventory.find({
           productId: item.productId,
           quantity: { $gt: 0 },
+          expirationDate: { $gt: now },
         })
           .sort({ expirationDate: 1, importedAt: 1 })
           .session(session);
 
+        const noExpiryBatches = await Inventory.find({
+          productId: item.productId,
+          quantity: { $gt: 0 },
+          expirationDate: null,
+        })
+          .sort({ importedAt: 1 })
+          .session(session);
+
+        const batches = [...expiringBatches, ...noExpiryBatches];
         const totalStock = batches.reduce((sum, b) => sum + b.quantity, 0);
 
         if (totalStock < remainingQty) {
-          const product = await Product.findById(item.productId).session(session);
           throw new Error(
-            `Số lượng tồn kho không đủ cho sản phẩm "${product.name}". Tồn kho hiện tại: ${totalStock}, yêu cầu: ${remainingQty}`
+            `Số lượng tồn khả dụng không đủ cho sản phẩm "${item.productName}" (chỉ tính hàng chưa hết hạn). Hiện còn: ${totalStock}, yêu cầu: ${remainingQty}`
           );
         }
+
+        item.allocations = [];
 
         for (const batch of batches) {
           if (remainingQty <= 0) break;
 
           const deduct = Math.min(batch.quantity, remainingQty);
-          batch.quantity -= deduct;
-          remainingQty -= deduct;
+          const updatedBatch = await Inventory.findOneAndUpdate(
+            { _id: batch._id, quantity: { $gte: deduct } },
+            { $inc: { quantity: -deduct } },
+            { session, new: true }
+          );
 
-          await batch.save({ session });
+          if (!updatedBatch) {
+            throw new Error(`Xung đột tồn kho cho sản phẩm "${item.productName}", vui lòng thử lại`);
+          }
+
+          item.allocations.push({
+            batchId: batch._id,
+            quantity: deduct,
+            costPrice: batch.costPrice,
+          });
+          remainingQty -= deduct;
         }
       }
+
+      const orderPayload = {
+        totalAmount,
+        paymentMethod,
+        cashierId,
+        status: 'COMPLETED',
+      };
+      if (cleanIdempotencyKey) {
+        orderPayload.idempotencyKey = cleanIdempotencyKey;
+      }
+
+      const [order] = await Order.create([orderPayload], { session });
+
+      const orderDetailDocs = normalizedItems.map((item) => ({
+        orderId: order._id,
+        productId: item.productId,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        subTotal: item.subTotal,
+        allocations: item.allocations,
+      }));
+
+      await OrderDetail.insertMany(orderDetailDocs, { session });
 
       createdOrder = order;
     });
 
+    const populatedOrder = await Order.findById(createdOrder._id).populate(
+      'cashierId',
+      'username role'
+    );
     const details = await OrderDetail.find({ orderId: createdOrder._id }).populate(
       'productId',
       'name barcode retailPrice'
@@ -102,9 +194,27 @@ export const createOrder = async (req, res) => {
     return res.status(201).json({
       success: true,
       message: 'Tạo hóa đơn thành công',
-      data: { order: createdOrder, details },
+      data: { order: populatedOrder, details },
     });
   } catch (error) {
+    if (error.code === 11000 && cleanIdempotencyKey) {
+      const existingOrder = await Order.findOne({ idempotencyKey: cleanIdempotencyKey }).populate(
+        'cashierId',
+        'username role'
+      );
+      if (existingOrder) {
+        const existingDetails = await OrderDetail.find({ orderId: existingOrder._id }).populate(
+          'productId',
+          'name barcode retailPrice'
+        );
+        return res.status(200).json({
+          success: true,
+          message: 'Hóa đơn đã được ghi nhận trước đó',
+          data: { order: existingOrder, details: existingDetails },
+        });
+      }
+    }
+
     return res.status(400).json({
       success: false,
       message: error.message || 'Lỗi máy chủ, không thể tạo hóa đơn',
@@ -118,36 +228,45 @@ export const createOrder = async (req, res) => {
 export const getDailyOrders = async (req, res) => {
   try {
     const { date } = req.query;
+    let dateStr;
 
-    let targetDate = date ? new Date(date) : new Date();
-    if (isNaN(targetDate.getTime())) {
+    if (date !== undefined) {
+      if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Định dạng ngày không hợp lệ. Vui lòng dùng định dạng YYYY-MM-DD',
+          data: null,
+        });
+      }
+      dateStr = date;
+    } else {
+      dateStr = new Date(Date.now() + VN_OFFSET_MS).toISOString().slice(0, 10);
+    }
+
+    const startOfDay = new Date(`${dateStr}T00:00:00.000+07:00`);
+    const endOfDay = new Date(`${dateStr}T23:59:59.999+07:00`);
+
+    if (isNaN(startOfDay.getTime()) || isNaN(endOfDay.getTime())) {
       return res.status(400).json({
         success: false,
-        message: 'Định dạng ngày không hợp lệ. Vui lòng dùng định dạng YYYY-MM-DD',
+        message: 'Ngày không hợp lệ',
         data: null,
       });
     }
-
-    const startOfDay = new Date(targetDate);
-    startOfDay.setHours(0, 0, 0, 0);
-
-    const endOfDay = new Date(targetDate);
-    endOfDay.setHours(23, 59, 59, 999);
 
     const orders = await Order.find({
       createdAt: { $gte: startOfDay, $lte: endOfDay },
       status: 'COMPLETED',
     })
-      .populate('cashierId', 'fullName')
-      .populate('customerId', 'fullName phone')
+      .populate('cashierId', 'username role')
       .sort({ createdAt: -1 });
 
     const totalRevenue = orders.reduce((sum, o) => sum + o.totalAmount, 0);
 
     return res.status(200).json({
       success: true,
-      message: `Danh sách hóa đơn ngày ${targetDate.toLocaleDateString('vi-VN')}`,
-      data: { totalRevenue, totalOrders: orders.length, orders },
+      message: `Danh sách hóa đơn ngày ${dateStr}`,
+      data: { date: dateStr, totalRevenue, totalOrders: orders.length, orders },
     });
   } catch (error) {
     return res.status(500).json({
@@ -163,13 +282,22 @@ export const getOrderById = async (req, res) => {
     const { id } = req.params;
 
     const order = await Order.findById(id)
-      .populate('cashierId', 'fullName')
-      .populate('customerId', 'fullName phone rewardPoints');
+      .populate('cashierId', 'username role')
+      .populate('cancelledBy', 'username role');
 
     if (!order) {
       return res.status(404).json({
         success: false,
         message: 'Hóa đơn không tồn tại',
+        data: null,
+      });
+    }
+
+    const orderCashierId = order.cashierId?._id?.toString() || order.cashierId?.toString();
+    if (req.user.role !== 'Admin' && orderCashierId !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Bạn không có quyền xem hóa đơn của thu ngân khác',
         data: null,
       });
     }
@@ -201,57 +329,82 @@ export const getOrderById = async (req, res) => {
 };
 
 export const cancelOrder = async (req, res) => {
+  const { id } = req.params;
+  const { cancelReason } = req.body;
+
+  if (typeof cancelReason !== 'string' || !cancelReason.trim()) {
+    return res.status(400).json({
+      success: false,
+      message: 'Vui lòng nhập lý do hủy hóa đơn',
+      data: null,
+    });
+  }
+
   const session = await mongoose.startSession();
 
   try {
     let updatedOrder;
 
     await session.withTransaction(async () => {
-      const { id } = req.params;
+      const order = await Order.findOneAndUpdate(
+        { _id: id, status: 'COMPLETED' },
+        {
+          status: 'CANCELLED',
+          cancelReason: cancelReason.trim(),
+          cancelledBy: req.user.id,
+          cancelledAt: new Date(),
+        },
+        { session, new: true }
+      );
 
-      const order = await Order.findById(id).session(session);
       if (!order) {
-        throw new Error('Hóa đơn không tồn tại');
-      }
-
-      if (order.status === 'CANCELLED') {
-        throw new Error('Hóa đơn này đã được hủy trước đó');
+        throw new Error('Hóa đơn không tồn tại hoặc đã được hủy trước đó');
       }
 
       const details = await OrderDetail.find({ orderId: id }).session(session);
 
       for (const detail of details) {
-        const latestBatch = await Inventory.findOne({ productId: detail.productId })
-          .sort({ importedAt: -1 })
-          .session(session);
-
-        if (latestBatch) {
-          latestBatch.quantity += detail.quantity;
-          await latestBatch.save({ session });
+        if (detail.allocations && detail.allocations.length > 0) {
+          for (const alloc of detail.allocations) {
+            await Inventory.findByIdAndUpdate(
+              alloc.batchId,
+              { $inc: { quantity: alloc.quantity } },
+              { session }
+            );
+          }
         } else {
-          await Inventory.create(
-            [
-              {
-                productId: detail.productId,
-                batchCode: `HOAN-${order._id}`,
-                quantity: detail.quantity,
-                costPrice: detail.unitPrice,
-              },
-            ],
-            { session }
-          );
+          const latestBatch = await Inventory.findOne({ productId: detail.productId })
+            .sort({ importedAt: -1 })
+            .session(session);
+
+          if (latestBatch) {
+            await Inventory.findByIdAndUpdate(
+              latestBatch._id,
+              { $inc: { quantity: detail.quantity } },
+              { session }
+            );
+          } else {
+            await Inventory.create(
+              [
+                {
+                  productId: detail.productId,
+                  batchCode: `HOAN-${order._id}`,
+                  quantity: detail.quantity,
+                  costPrice: detail.unitPrice,
+                },
+              ],
+              { session }
+            );
+          }
         }
       }
-
-      order.status = 'CANCELLED';
-      await order.save({ session });
 
       updatedOrder = order;
     });
 
     return res.status(200).json({
       success: true,
-      message: 'Hủy hóa đơn và hoàn trả tồn kho thành công',
+      message: 'Hủy hóa đơn và hoàn trả tồn kho đúng lô thành công',
       data: updatedOrder,
     });
   } catch (error) {

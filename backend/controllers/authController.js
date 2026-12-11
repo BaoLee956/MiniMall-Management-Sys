@@ -2,19 +2,31 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
+const ALLOWED_ROLES = ['Admin', 'Cashier'];
+
 export const register = async (req, res) => {
   try {
     const { username, password, role } = req.body;
 
-    if (!username || !password) {
+    if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Tên đăng nhập và mật khẩu là bắt buộc',
+        message: 'Tên đăng nhập và mật khẩu phải là chuỗi hợp lệ',
         data: null,
       });
     }
 
-    const existingUser = await User.findOne({ username });
+    const normalizedRole = role === undefined ? 'Cashier' : role;
+    if (typeof normalizedRole !== 'string' || !ALLOWED_ROLES.includes(normalizedRole)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vai trò không hợp lệ. Chỉ chấp nhận Admin hoặc Cashier',
+        data: null,
+      });
+    }
+
+    const cleanUsername = username.trim();
+    const existingUser = await User.findOne({ username: cleanUsername });
     if (existingUser) {
       return res.status(409).json({
         success: false,
@@ -27,18 +39,20 @@ export const register = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, salt);
 
     const user = await User.create({
-      username,
+      username: cleanUsername,
       password: hashedPassword,
-      role: role || 'Cashier',
+      role: normalizedRole,
+      isActive: true,
     });
 
     return res.status(201).json({
       success: true,
-      message: 'Đăng ký tài khoản thành công',
+      message: 'Tạo tài khoản nhân viên thành công',
       data: {
         id: user._id,
         username: user.username,
         role: user.role,
+        isActive: user.isActive,
       },
     });
   } catch (error) {
@@ -51,7 +65,7 @@ export const register = async (req, res) => {
     }
     return res.status(500).json({
       success: false,
-      message: 'Lỗi máy chủ khi đăng ký tài khoản',
+      message: 'Lỗi máy chủ khi tạo tài khoản',
       data: null,
     });
   }
@@ -61,19 +75,27 @@ export const login = async (req, res) => {
   try {
     const { username, password } = req.body;
 
-    if (!username || !password) {
+    if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu',
+        message: 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu hợp lệ',
         data: null,
       });
     }
 
-    const user = await User.findOne({ username });
+    const user = await User.findOne({ username: username.trim() });
     if (!user) {
       return res.status(401).json({
         success: false,
         message: 'Sai tài khoản hoặc mật khẩu',
+        data: null,
+      });
+    }
+
+    if (!user.isActive) {
+      return res.status(403).json({
+        success: false,
+        message: 'Tài khoản của bạn đã bị khóa, vui lòng liên hệ quản trị viên',
         data: null,
       });
     }

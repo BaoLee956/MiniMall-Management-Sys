@@ -20,6 +20,10 @@ const userSchema = new mongoose.Schema(
       },
       default: 'Cashier',
     },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
   },
   { timestamps: true }
 );

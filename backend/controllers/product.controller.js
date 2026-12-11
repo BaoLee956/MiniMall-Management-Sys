@@ -1,20 +1,27 @@
 import Product from '../models/product.model.js';
 import Category from '../models/category.model.js';
 
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export const getAllProducts = async (req, res) => {
   try {
-    const { categoryId, search } = req.query;
+    const { categoryId, search, includeInactive } = req.query;
 
     const filter = {};
 
-    if (categoryId) {
-      filter.categoryId = categoryId;
+    if (includeInactive !== 'true') {
+      filter.isActive = true;
     }
 
-    if (search) {
+    if (typeof categoryId === 'string' && categoryId.trim()) {
+      filter.categoryId = categoryId.trim();
+    }
+
+    if (typeof search === 'string' && search.trim()) {
+      const safeSearch = escapeRegex(search.trim());
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { barcode: { $regex: search, $options: 'i' } },
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { barcode: { $regex: safeSearch, $options: 'i' } },
       ];
     }
 
@@ -40,7 +47,15 @@ export const createProduct = async (req, res) => {
   try {
     const { barcode, name, retailPrice, categoryId, imageUrl } = req.body;
 
-    if (!barcode || !name || retailPrice === undefined || !categoryId) {
+    if (
+      typeof barcode !== 'string' ||
+      typeof name !== 'string' ||
+      !barcode.trim() ||
+      !name.trim() ||
+      retailPrice === undefined ||
+      typeof categoryId !== 'string' ||
+      !categoryId.trim()
+    ) {
       return res.status(400).json({
         success: false,
         message: 'Mã vạch, tên sản phẩm, giá bán lẻ và danh mục là bắt buộc',
@@ -48,7 +63,16 @@ export const createProduct = async (req, res) => {
       });
     }
 
-    const categoryExists = await Category.findById(categoryId);
+    const parsedPrice = Number(retailPrice);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Giá bán lẻ phải là số không âm',
+        data: null,
+      });
+    }
+
+    const categoryExists = await Category.findById(categoryId.trim());
     if (!categoryExists) {
       return res.status(404).json({
         success: false,
@@ -57,7 +81,13 @@ export const createProduct = async (req, res) => {
       });
     }
 
-    const product = await Product.create({ barcode, name, retailPrice, categoryId, imageUrl });
+    const product = await Product.create({
+      barcode: barcode.trim(),
+      name: name.trim(),
+      retailPrice: parsedPrice,
+      categoryId: categoryId.trim(),
+      imageUrl: typeof imageUrl === 'string' ? imageUrl.trim() : '',
+    });
 
     const populated = await product.populate('categoryId', 'name description');
 

@@ -1,5 +1,26 @@
 import mongoose from 'mongoose';
 
+const allocationSchema = new mongoose.Schema(
+  {
+    batchId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Inventory',
+      required: true,
+    },
+    quantity: {
+      type: Number,
+      required: true,
+      min: [1, 'Số lượng phân bổ phải lớn hơn 0'],
+    },
+    costPrice: {
+      type: Number,
+      required: true,
+      min: [0, 'Giá vốn không được âm'],
+    },
+  },
+  { _id: false }
+);
+
 const orderDetailSchema = new mongoose.Schema(
   {
     quantity: {
@@ -26,6 +47,10 @@ const orderDetailSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Product',
       required: [true, 'Sản phẩm là bắt buộc'],
+    },
+    allocations: {
+      type: [allocationSchema],
+      default: [],
     },
   },
   { timestamps: false }

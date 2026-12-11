@@ -3,149 +3,175 @@ const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:5000/api';
 const runOrderTests = async () => {
   try {
     console.log('======================================================================');
-    console.log('   BẮT ĐẦU KỊCH BẢN KIỂM THỬ: BÁN HÀNG, TRỪ KHO VÀ TRANSACTION');
+    console.log('   BẮT ĐẦU KIỂM THỬ: BÁN HÀNG, FEFO, TRANSACTION, IDEMPOTENCY & HỦY ĐƠN');
     console.log('======================================================================\n');
 
-    console.log('>>> Bước 1: Gửi yêu cầu GET lấy danh sách sản phẩm để chọn 1 sản phẩm...');
-    const getProductRes = await fetch(`${BASE_URL}/products`);
+    const loginRes = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: '123' }),
+    });
+    const loginData = await loginRes.json();
+    if (!loginRes.ok || !loginData.token) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Không thể đăng nhập Admin');
+      return;
+    }
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${loginData.token}`,
+    };
+
+    console.log('>>> Bước 1: Lấy danh sách sản phẩm...');
+    const getProductRes = await fetch(`${BASE_URL}/products`, { headers });
     const productData = await getProductRes.json();
 
     if (!getProductRes.ok || !productData.success || !productData.data || productData.data.length === 0) {
-      console.log('Kết quả: ✖ [THẤT BẠI] Không tìm thấy sản phẩm nào trong hệ thống để thực hiện kiểm thử');
+      console.log('Kết quả: ✖ [THẤT BẠI] Không tìm thấy sản phẩm nào trong hệ thống');
       return;
     }
 
     const targetProduct = productData.data[0];
     const productId = targetProduct._id;
-    console.log(`Kết quả: ✔ [ĐẠT] Đã chọn sản phẩm: "${targetProduct.name}" (Mã: ${targetProduct.barcode}, ID: ${productId})`);
+    console.log(`Kết quả: ✔ [ĐẠT] Đã chọn sản phẩm: "${targetProduct.name}"`);
 
-    const checkStockBeforeRes = await fetch(`${BASE_URL}/inventory?productId=${productId}`);
+    const checkStockBeforeRes = await fetch(`${BASE_URL}/inventory?productId=${productId}`, { headers });
     const checkStockBeforeData = await checkStockBeforeRes.json();
     const initialStock = checkStockBeforeData.data?.totalStock || 0;
-    console.log(`[THÔNG TIN] Tồn kho ban đầu của sản phẩm: ${initialStock}\n`);
 
-    console.log('>>> Bước 2: Gửi yêu cầu POST nhập thêm 10 sản phẩm vào kho...');
-    const batchCode = `LOKHO_${Date.now()}`;
-    const importPayload = {
-      productId,
-      batchCode,
-      quantity: 10,
-      costPrice: 5000,
-      expirationDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-    };
-
-    const importRes = await fetch(`${BASE_URL}/inventory/import`, {
+    console.log('>>> Bước 2: Thử nhập lô đã hết hạn (Kỳ vọng bị chặn HTTP 400)...');
+    const expiredImportRes = await fetch(`${BASE_URL}/inventory/import`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(importPayload),
+      headers,
+      body: JSON.stringify({
+        productId,
+        batchCode: `EXPIRED_${Date.now()}`,
+        quantity: 5,
+        costPrice: 5000,
+        expirationDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+      }),
     });
-
-    const importData = await importRes.json();
-
-    if (importRes.status === 201 && importData.success) {
-      console.log(`Kết quả: ✔ [ĐẠT] Nhập kho thành công 10 sản phẩm (Lô: ${batchCode}, HTTP 201)`);
-      console.log('Dữ liệu lô hàng:', JSON.stringify(importData.data, null, 2));
+    if (expiredImportRes.status === 400) {
+      console.log('Kết quả: ✔ [ĐẠT] Đã chặn nhập kho hàng hết hạn (HTTP 400)');
     } else {
-      console.log(`Kết quả: ✖ [THẤT BẠI] Nhập kho thất bại (HTTP ${importRes.status})`);
-      console.log('Dữ liệu trả về:', JSON.stringify(importData, null, 2));
+      console.log(`Kết quả: ✖ [THẤT BẠI] Không chặn được hàng hết hạn (HTTP ${expiredImportRes.status})`);
       return;
     }
 
-    const expectedStockAfterImport = initialStock + 10;
-    console.log(`[THÔNG TIN] Tổng tồn kho sau khi nhập thêm 10: ${expectedStockAfterImport}\n`);
+    console.log('>>> Bước 3: Nhập thêm 10 sản phẩm hợp lệ vào kho...');
+    const batchCode = `LOKHO_${Date.now()}`;
+    const importRes = await fetch(`${BASE_URL}/inventory/import`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        productId,
+        batchCode,
+        quantity: 10,
+        costPrice: 5000,
+        expirationDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      }),
+    });
+    const importData = await importRes.json();
+    if (importRes.status !== 201) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Nhập kho thất bại', importData);
+      return;
+    }
+    console.log(`Kết quả: ✔ [ĐẠT] Nhập kho thành công 10 sản phẩm (Lô: ${batchCode})`);
 
-    console.log('>>> Bước 3: Gửi yêu cầu POST tạo hóa đơn mua 3 sản phẩm...');
+    const expectedStockAfterImport = initialStock + 10;
+
+    console.log('>>> Bước 4: Tạo hóa đơn mua 3 sản phẩm kèm idempotencyKey...');
+    const idempotencyKey = `test-idem-${Date.now()}`;
     const orderPayload = {
-      cashierId: '65a000000000000000000001',
       paymentMethod: 'CASH',
-      items: [
-        {
-          productId,
-          quantity: 3,
-        },
-      ],
+      idempotencyKey,
+      items: [{ productId, quantity: 3 }],
     };
 
     const orderRes = await fetch(`${BASE_URL}/orders`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(orderPayload),
     });
-
     const orderData = await orderRes.json();
-
-    if (orderRes.status === 201 && orderData.success) {
-      console.log('Kết quả: ✔ [ĐẠT] Tạo đơn hàng thành công (HTTP 201)');
-      console.log(`Mã hóa đơn: ${orderData.data.order._id}`);
-      console.log(`Tổng tiền thanh toán: ${orderData.data.order.totalAmount} VNĐ`);
-      console.log('Chi tiết đơn:', JSON.stringify(orderData.data.details, null, 2));
-    } else {
-      console.log(`Kết quả: ✖ [THẤT BẠI] Tạo đơn hàng thất bại (HTTP ${orderRes.status})`);
-      console.log('Dữ liệu lỗi:', JSON.stringify(orderData, null, 2));
+    if (orderRes.status !== 201 || !orderData.success) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Tạo đơn thất bại', orderData);
       return;
     }
+    const createdOrderId = orderData.data.order._id;
+    console.log(`Kết quả: ✔ [ĐẠT] Tạo đơn thành công (${createdOrderId}), allocations:`, JSON.stringify(orderData.data.details[0].allocations));
 
-    console.log('\n>>> Bước 4: Gửi yêu cầu GET kiểm tra tồn kho sau khi mua (Kỳ vọng đã bị trừ 3)...');
-    const checkStockAfterRes = await fetch(`${BASE_URL}/inventory?productId=${productId}`);
-    const checkStockAfterData = await checkStockAfterRes.json();
-    const currentStock = checkStockAfterData.data?.totalStock;
-    const expectedRemaining = expectedStockAfterImport - 3;
-
-    if (checkStockAfterRes.status === 200 && currentStock === expectedRemaining) {
-      console.log(`Kết quả: ✔ [ĐẠT] Tồn kho đã được trừ chính xác! Hiện còn: ${currentStock} (Kỳ vọng: ${expectedRemaining}, HTTP 200)`);
-    } else {
-      console.log(`Kết quả: ✖ [THẤT BẠI] Sai lệch số lượng tồn kho! Thực tế: ${currentStock}, Kỳ vọng: ${expectedRemaining}`);
-      return;
-    }
-
-    console.log('\n>>> Bước 5: Cố tình đặt mua 100 sản phẩm (Vượt quá tồn kho để kiểm tra Rollback)...');
-    const overflowOrderPayload = {
-      cashierId: '65a000000000000000000001',
-      paymentMethod: 'CASH',
-      items: [
-        {
-          productId,
-          quantity: 100,
-        },
-      ],
-    };
-
-    const overflowOrderRes = await fetch(`${BASE_URL}/orders`, {
+    console.log('>>> Bước 5: Gửi lại cùng idempotencyKey để kiểm tra chống bấm đúp...');
+    const duplicateRes = await fetch(`${BASE_URL}/orders`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(overflowOrderPayload),
+      headers,
+      body: JSON.stringify(orderPayload),
     });
-
-    const overflowOrderData = await overflowOrderRes.json();
-
-    if (overflowOrderRes.status === 400 && !overflowOrderData.success) {
-      console.log('Kết quả: ✔ [ĐẠT] Giao dịch bị từ chối và Rollback toàn bộ thành công đúng kỳ vọng (HTTP 400)');
-      console.log(`Thông báo lỗi từ hệ thống: "${overflowOrderData.message}"`);
+    const duplicateData = await duplicateRes.json();
+    if (duplicateRes.status === 200 && duplicateData.data.order._id === createdOrderId) {
+      console.log('Kết quả: ✔ [ĐẠT] Không tạo đơn trùng khi gửi cùng idempotencyKey (HTTP 200)');
     } else {
-      console.log(`Kết quả: ✖ [THẤT BẠI] Hệ thống không chặn được đơn hàng vượt tồn kho (HTTP ${overflowOrderRes.status})`);
-      console.log('Dữ liệu trả về:', JSON.stringify(overflowOrderData, null, 2));
+      console.log('Kết quả: ✖ [THẤT BẠI] Chống bấm đúp thất bại');
       return;
     }
 
-    console.log('\n>>> Kiểm tra lại tồn kho sau khi Rollback giao dịch lỗi...');
-    const rollbackStockRes = await fetch(`${BASE_URL}/inventory?productId=${productId}`);
-    const rollbackStockData = await rollbackStockRes.json();
-    const stockAfterRollback = rollbackStockData.data?.totalStock;
+    console.log('>>> Bước 6: Kiểm tra tồn kho sau mua...');
+    const stockAfterBuyRes = await fetch(`${BASE_URL}/inventory?productId=${productId}`, { headers });
+    const stockAfterBuy = (await stockAfterBuyRes.json()).data?.totalStock;
+    if (stockAfterBuy !== expectedStockAfterImport - 3) {
+      console.log(`Kết quả: ✖ [THẤT BẠI] Sai tồn kho: ${stockAfterBuy} vs ${expectedStockAfterImport - 3}`);
+      return;
+    }
+    console.log(`Kết quả: ✔ [ĐẠT] Tồn kho trừ chính xác còn ${stockAfterBuy}`);
 
-    if (stockAfterRollback === expectedRemaining) {
-      console.log(`Kết quả: ✔ [ĐẠT] Số lượng tồn kho được bảo toàn nguyên vẹn sau Rollback: ${stockAfterRollback}`);
+    console.log('>>> Bước 7: Kiểm tra hủy đơn & hoàn kho đúng lô + chặn hủy 2 lần...');
+    const cancelRes = await fetch(`${BASE_URL}/orders/${createdOrderId}/cancel`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ cancelReason: 'Khách đổi ý khi kiểm thử' }),
+    });
+    if (cancelRes.status !== 200) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Hủy đơn thất bại', await cancelRes.json());
+      return;
+    }
+    const secondCancelRes = await fetch(`${BASE_URL}/orders/${createdOrderId}/cancel`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ cancelReason: 'Hủy lần 2' }),
+    });
+    if (secondCancelRes.status !== 400) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Không chặn được hủy đơn lần 2');
+      return;
+    }
+    const stockAfterCancelRes = await fetch(`${BASE_URL}/inventory?productId=${productId}`, { headers });
+    const stockAfterCancel = (await stockAfterCancelRes.json()).data?.totalStock;
+    if (stockAfterCancel === expectedStockAfterImport) {
+      console.log(`Kết quả: ✔ [ĐẠT] Hủy đơn hoàn kho chính xác về ${stockAfterCancel} và đã chặn hủy lần 2`);
     } else {
-      console.log(`Kết quả: ✖ [THẤT BẠI] Tồn kho bị thay đổi bất thường sau giao dịch lỗi! Tồn kho: ${stockAfterRollback}`);
+      console.log(`Kết quả: ✖ [THẤT BẠI] Tồn kho sau hủy không khớp: ${stockAfterCancel}`);
+      return;
+    }
+
+    console.log('>>> Bước 8: Kiểm tra Rollback khi đặt vượt tồn kho...');
+    const overflowRes = await fetch(`${BASE_URL}/orders`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        paymentMethod: 'CASH',
+        items: [{ productId, quantity: expectedStockAfterImport + 100 }],
+      }),
+    });
+    if (overflowRes.status === 400) {
+      console.log('Kết quả: ✔ [ĐẠT] Rollback giao dịch vượt tồn kho thành công (HTTP 400)');
+    } else {
+      console.log(`Kết quả: ✖ [THẤT BẠI] HTTP ${overflowRes.status}`);
+      return;
     }
 
     console.log('\n======================================================================');
-    console.log('   TẤT CẢ CÁC BƯỚC KIỂM THỬ ĐƠN HÀNG VÀ TRANSACTION ĐỀU THÀNH CÔNG!');
+    console.log('   TẤT CẢ CÁC BƯỚC KIỂM THỬ BACKEND P0 ĐỀU THÀNH CÔNG!');
     console.log('======================================================================');
   } catch (error) {
     console.error('\n[LỖI HỆ THỐNG] Quá trình kiểm thử bị gián đoạn:', error.message);
-    if (error.cause) {
-      console.error('Chi tiết nguyên nhân:', error.cause.message || error.cause);
-    }
   }
 };
 

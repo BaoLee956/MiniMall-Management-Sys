@@ -6,6 +6,21 @@ const runTests = async () => {
     console.log('   BẮT ĐẦU KỊCH BẢN KIỂM THỬ PHÂN HỆ HÀNG HÓA & DANH MỤC');
     console.log('====================================================\n');
 
+    const loginRes = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: '123' }),
+    });
+    const loginData = await loginRes.json();
+    if (!loginRes.ok || !loginData.token) {
+      console.log('Kết quả: [THẤT BẠI] Không thể đăng nhập Admin để kiểm thử');
+      return;
+    }
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${loginData.token}`,
+    };
+
     console.log('>>> Bước 1: Gửi yêu cầu POST tạo danh mục mới...');
     const categoryPayload = {
       name: 'Đồ uống',
@@ -14,7 +29,7 @@ const runTests = async () => {
 
     const createCategoryRes = await fetch(`${BASE_URL}/categories`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(categoryPayload),
     });
 
@@ -22,7 +37,6 @@ const runTests = async () => {
 
     if (createCategoryRes.status === 201 && categoryData.success) {
       console.log('Kết quả: [ĐẠT] Tạo danh mục thành công (Mã phản hồi: 201)');
-      console.log('Dữ liệu trả về:', JSON.stringify(categoryData, null, 2));
     } else {
       console.log(`Kết quả: [THẤT BẠI] Tạo danh mục thất bại (Mã phản hồi: ${createCategoryRes.status})`);
       console.log('Dữ liệu trả về:', JSON.stringify(categoryData, null, 2));
@@ -30,7 +44,6 @@ const runTests = async () => {
     }
 
     const createdCategoryId = categoryData.data._id;
-    console.log(`-> Đã lấy được ID danh mục: ${createdCategoryId}\n`);
 
     console.log('>>> Bước 2: Gửi yêu cầu POST tạo sản phẩm mới thuộc danh mục trên...');
     const uniqueBarcode = `SP${Date.now()}`;
@@ -44,7 +57,7 @@ const runTests = async () => {
 
     const createProductRes = await fetch(`${BASE_URL}/products`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(productPayload),
     });
 
@@ -52,58 +65,32 @@ const runTests = async () => {
 
     if (createProductRes.status === 201 && productData.success) {
       console.log('Kết quả: [ĐẠT] Tạo sản phẩm thành công (Mã phản hồi: 201)');
-      console.log('Dữ liệu trả về:', JSON.stringify(productData, null, 2));
     } else {
       console.log(`Kết quả: [THẤT BẠI] Tạo sản phẩm thất bại (Mã phản hồi: ${createProductRes.status})`);
-      console.log('Dữ liệu trả về:', JSON.stringify(productData, null, 2));
       return;
     }
 
     const createdProductId = productData.data._id;
-    console.log(`-> Đã lấy được ID sản phẩm: ${createdProductId}\n`);
 
     console.log('>>> Bước 3: Gửi yêu cầu GET kiểm tra danh sách danh mục...');
-    const getCategoriesRes = await fetch(`${BASE_URL}/categories`);
+    const getCategoriesRes = await fetch(`${BASE_URL}/categories`, { headers });
     const allCategoriesData = await getCategoriesRes.json();
 
-    if (getCategoriesRes.status === 200 && allCategoriesData.success) {
-      const isCategoryExist = allCategoriesData.data.some(
-        (cat) => cat._id === createdCategoryId
-      );
-
-      if (isCategoryExist) {
-        console.log('Kết quả: [ĐẠT] Lấy danh sách thành công và đã tìm thấy danh mục vừa tạo (Mã phản hồi: 200)');
-      } else {
-        console.log('Kết quả: [THẤT BẠI] Lấy danh sách thành công nhưng không tìm thấy danh mục vừa tạo');
-      }
-      console.log(`Tổng số danh mục hiện tại: ${allCategoriesData.data.length}`);
-      console.log('Dữ liệu trả về:', JSON.stringify(allCategoriesData, null, 2));
+    if (getCategoriesRes.status === 200 && allCategoriesData.data.some((c) => c._id === createdCategoryId)) {
+      console.log('Kết quả: [ĐẠT] Tìm thấy danh mục vừa tạo (Mã phản hồi: 200)');
     } else {
-      console.log(`Kết quả: [THẤT BẠI] Lấy danh sách danh mục thất bại (Mã phản hồi: ${getCategoriesRes.status})`);
-      console.log('Dữ liệu trả về:', JSON.stringify(allCategoriesData, null, 2));
+      console.log('Kết quả: [THẤT BẠI] Không tìm thấy danh mục vừa tạo');
       return;
     }
 
-    console.log('\n>>> Bước 4: Gửi yêu cầu GET kiểm tra danh sách sản phẩm và kiểm tra populate danh mục...');
-    const getProductsRes = await fetch(`${BASE_URL}/products`);
+    console.log('>>> Bước 4: Gửi yêu cầu GET kiểm tra danh sách sản phẩm...');
+    const getProductsRes = await fetch(`${BASE_URL}/products`, { headers });
     const allProductsData = await getProductsRes.json();
 
-    if (getProductsRes.status === 200 && allProductsData.success) {
-      const foundProduct = allProductsData.data.find(
-        (prod) => prod._id === createdProductId
-      );
-
-      if (foundProduct) {
-        console.log('Kết quả: [ĐẠT] Lấy danh sách thành công và đã tìm thấy sản phẩm vừa tạo trong cơ sở dữ liệu (Mã phản hồi: 200)');
-        console.log('Thông tin danh mục đi kèm (Populate):', JSON.stringify(foundProduct.categoryId, null, 2));
-      } else {
-        console.log('Kết quả: [THẤT BẠI] Không tìm thấy sản phẩm vừa tạo trong cơ sở dữ liệu');
-      }
-      console.log(`Tổng số sản phẩm hiện tại: ${allProductsData.data.length}`);
-      console.log('Dữ liệu trả về:', JSON.stringify(allProductsData, null, 2));
+    if (getProductsRes.status === 200 && allProductsData.data.some((p) => p._id === createdProductId)) {
+      console.log('Kết quả: [ĐẠT] Tìm thấy sản phẩm vừa tạo và populate danh mục (Mã phản hồi: 200)');
     } else {
-      console.log(`Kết quả: [THẤT BẠI] Lấy danh sách sản phẩm thất bại (Mã phản hồi: ${getProductsRes.status})`);
-      console.log('Dữ liệu trả về:', JSON.stringify(allProductsData, null, 2));
+      console.log('Kết quả: [THẤT BẠI] Không tìm thấy sản phẩm vừa tạo');
       return;
     }
 

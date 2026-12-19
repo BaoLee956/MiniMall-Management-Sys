@@ -372,31 +372,6 @@ export default function PosScreen({ onUnauthorized }) {
     setIdempotencyKey(generateIdempotencyKey());
   };
 
-  const handleBarcodeSubmit = async () => {
-    const code = barcodeInput.trim();
-    if (!code) return;
-
-    try {
-      const response = await fetch(
-        `${API_BASE}/products?includeStock=true&barcode=${encodeURIComponent(code)}`,
-        { headers: getAuthHeaders() }
-      );
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success && result.data && result.data.length > 0) {
-        handleAddToCart(result.data[0]);
-        setBarcodeInput('');
-      } else {
-        messageApi.warning(`Không tìm thấy mã ${code}`);
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi tìm mã vạch!');
-    }
-  };
-
   const totalAmount = cart.reduce((sum, item) => sum + item.retailPrice * item.quantity, 0);
   const paymentRef = idempotencyKey ? `MINIPOS${idempotencyKey.slice(0, 6)}` : '';
   const numericAmountReceived = Number(amountReceived ?? 0);

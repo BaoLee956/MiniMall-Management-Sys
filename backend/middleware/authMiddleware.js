@@ -90,6 +90,25 @@ export const isAdmin = (req, res, next) => {
   }
 };
 
+export const isCashier = (req, res, next) => {
+  try {
+    if (!req.user || req.user.role !== 'Cashier') {
+      return res.status(403).json({
+        success: false,
+        message: 'Chức năng này chỉ dành cho Thu ngân tại quầy',
+        data: null,
+      });
+    }
+    return next();
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ khi kiểm tra quyền',
+      data: null,
+    });
+  }
+};
+
 export const isInventory = (req, res, next) => {
   try {
     if (!req.user || req.user.role !== 'Inventory') {

@@ -1,6 +1,7 @@
 import Inventory from '../models/inventory.model.js';
 import InventoryLog from '../models/inventoryLog.model.js';
 import Product from '../models/product.model.js';
+import RestockRequest from '../models/restockRequest.model.js';
 
 export const importInventory = async (req, res) => {
   try {
@@ -86,6 +87,18 @@ export const importInventory = async (req, res) => {
       reason: typeof reason === 'string' && reason.trim() ? reason.trim() : 'Nhập kho lô mới',
       performedBy: req.user.id,
     });
+
+    await RestockRequest.updateMany(
+      { productId: batch.productId, status: 'PENDING' },
+      {
+        status: 'FULFILLED',
+        fulfilledBy: req.user.id,
+        fulfilledAt: new Date(),
+        fulfilledBatchId: batch._id,
+        fulfilledBatchCode: batch.batchCode,
+        resolutionNote: 'Tự động hoàn tất khi Kiểm kho nhập lô mới',
+      }
+    );
 
     const populated = await batch.populate('productId', 'name barcode');
 

@@ -30,6 +30,14 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
   const [stockData, setStockData] = useState({ totalStock: 0, batches: [] });
   const [lowStockItems, setLowStockItems] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [restockRequests, setRestockRequests] = useState([]);
+  const [restockSummary, setRestockSummary] = useState({
+    totalRequests: 0,
+    pendingCount: 0,
+    fulfilledCount: 0,
+    rejectedCount: 0,
+    avgLeadTimeMinutes: 0,
+  });
   const [fefoDays, setFefoDays] = useState(30);
   const [loading, setLoading] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -41,29 +49,36 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
     setLoading(true);
     try {
       const apiBase = getApiBase();
-      const [fefoRes, stockRes, lowRes, logsRes] = await Promise.all([
+      const [fefoRes, stockRes, lowRes, logsRes, restockRes, restockSummaryRes] = await Promise.all([
         fetch(`${apiBase}/inventory/fefo?days=${fefoDays}`, { headers: getAuthHeaders() }),
         fetch(`${apiBase}/inventory`, { headers: getAuthHeaders() }),
         fetch(`${apiBase}/inventory/low-stock`, { headers: getAuthHeaders() }),
         fetch(`${apiBase}/inventory/logs?limit=30`, { headers: getAuthHeaders() }),
+        fetch(`${apiBase}/restock-requests?limit=30`, { headers: getAuthHeaders() }),
+        fetch(`${apiBase}/restock-requests/summary`, { headers: getAuthHeaders() }),
       ]);
 
       if (
         fefoRes.status === 401 ||
         stockRes.status === 401 ||
         lowRes.status === 401 ||
-        logsRes.status === 401
+        logsRes.status === 401 ||
+        restockRes.status === 401 ||
+        restockSummaryRes.status === 401
       ) {
         if (onUnauthorized) onUnauthorized();
         return;
       }
 
-      const [fefoResult, stockResult, lowResult, logsResult] = await Promise.all([
-        fefoRes.json(),
-        stockRes.json(),
-        lowRes.json(),
-        logsRes.json(),
-      ]);
+      const [fefoResult, stockResult, lowResult, logsResult, restockResult, restockSummaryResult] =
+        await Promise.all([
+          fefoRes.json(),
+          stockRes.json(),
+          lowRes.json(),
+          logsRes.json(),
+          restockRes.json(),
+          restockSummaryRes.json(),
+        ]);
 
       if (fefoRes.ok && fefoResult.success) {
         setFefoBatches(fefoResult.data || []);
@@ -76,6 +91,12 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
       }
       if (logsRes.ok && logsResult.success) {
         setLogs(logsResult.data || []);
+      }
+      if (restockRes.ok && restockResult.success) {
+        setRestockRequests(restockResult.data || []);
+      }
+      if (restockSummaryRes.ok && restockSummaryResult.success && restockSummaryResult.data) {
+        setRestockSummary(restockSummaryResult.data);
       }
     } catch {
       messageApi.error('Lỗi kết nối máy chủ khi tải dữ liệu kho');
@@ -281,6 +302,54 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
     },
   ];
 
+  const restockColumns = [
+    {
+      title: 'Sản phẩm',
+      dataIndex: 'productId',
+      key: 'productId',
+      render: (p) => (p ? `${p.name} (${p.barcode})` : '-'),
+    },
+    {
+      title: 'Thu ngân báo',
+      dataIndex: 'requestedBy',
+      key: 'requestedBy',
+      render: (u) => (u ? <Tag color="cyan">{u.username}</Tag> : '-'),
+    },
+    { title: 'SL đề xuất', dataIndex: 'requestedQuantity', key: 'requestedQuantity', align: 'right' },
+    {
+      title: 'Kiểm kho xử lý',
+      dataIndex: 'fulfilledBy',
+      key: 'fulfilledBy',
+      render: (u) => (u ? <Tag color="purple">{u.username}</Tag> : '-'),
+    },
+    {
+      title: 'Mã lô / Ghi chú',
+      key: 'note',
+      render: (_, record) => (
+        <div style={{ fontSize: 12 }}>
+          {record.fulfilledBatchCode && <code>{record.fulfilledBatchCode}</code>}
+          <div>{record.resolutionNote || record.note || '-'}</div>
+        </div>
+      ),
+    },
+    {
+      title: 'Trạng thái',
+      dataIndex: 'status',
+      key: 'status',
+      render: (status) => {
+        if (status === 'PENDING') return <Tag color="gold">Chờ nhập</Tag>;
+        if (status === 'FULFILLED') return <Tag color="green">Đã nhập bổ sung</Tag>;
+        return <Tag color="red">Từ chối</Tag>;
+      },
+    },
+    {
+      title: 'Thời gian gửi',
+      dataIndex: 'createdAt',
+      key: 'createdAt',
+      render: (v) => (v ? new Date(v).toLocaleString('vi-VN') : '-'),
+    },
+  ];
+
   const outOfStockCount = lowStockItems.filter((item) => item.severity === 'OUT').length;
 
   return (
@@ -396,6 +465,29 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
           dataSource={stockData.batches || []}
           loading={loading}
           pagination={{ pageSize: 8 }}
+          bordered
+        />
+      </Card>
+
+      <Card
+        title="Theo dõi phối hợp Quầy (Thu ngân) - Kiểm kho"
+        size="small"
+        style={{ marginBottom: 16 }}
+        extra={
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <Tag color="gold">Chờ xử lý: {restockSummary.pendingCount}</Tag>
+            <Tag color="green">Đã đáp ứng: {restockSummary.fulfilledCount}</Tag>
+            <Tag color="red">Từ chối: {restockSummary.rejectedCount}</Tag>
+            <Tag color="blue">TB xử lý: {restockSummary.avgLeadTimeMinutes} phút</Tag>
+          </div>
+        }
+      >
+        <Table
+          rowKey="_id"
+          columns={restockColumns}
+          dataSource={restockRequests}
+          loading={loading}
+          pagination={{ pageSize: 6 }}
           bordered
         />
       </Card>

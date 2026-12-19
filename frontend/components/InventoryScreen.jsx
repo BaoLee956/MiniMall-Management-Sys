@@ -30,6 +30,7 @@ const { Sider, Header, Content } = Layout;
 const { Title } = Typography;
 
 const SECTION_TITLES = {
+  requests: 'Đề xuất nhập hàng từ Quầy',
   alerts: 'Cảnh báo thiếu hàng & Nhập kho',
   batches: 'Quản lý Lô hàng & Kiểm kê',
   fefo: 'Cảnh báo Hạn sử dụng (FEFO)',
@@ -61,10 +62,12 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
   const [fefoBatches, setFefoBatches] = useState([]);
   const [batchesData, setBatchesData] = useState({ totalStock: 0, batches: [] });
   const [logs, setLogs] = useState([]);
+  const [restockRequests, setRestockRequests] = useState([]);
 
   const [fefoDays, setFefoDays] = useState(30);
   const [includeExpired, setIncludeExpired] = useState(true);
   const [logActionFilter, setLogActionFilter] = useState('');
+  const [restockStatusFilter, setRestockStatusFilter] = useState('');
   const [productSearch, setProductSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
@@ -72,6 +75,8 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
   const [adjustBatchTarget, setAdjustBatchTarget] = useState(null);
   const [disposeBatchTarget, setDisposeBatchTarget] = useState(null);
   const [minStockTarget, setMinStockTarget] = useState(null);
+  const [fulfillTarget, setFulfillTarget] = useState(null);
+  const [rejectTarget, setRejectTarget] = useState(null);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -79,6 +84,8 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
   const [adjustForm] = Form.useForm();
   const [disposeForm] = Form.useForm();
   const [minStockForm] = Form.useForm();
+  const [fulfillForm] = Form.useForm();
+  const [rejectForm] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
   useEffect(() => {
@@ -102,7 +109,7 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
         logParams.set('action', logActionFilter);
       }
 
-      const [productsRes, lowRes, fefoRes, batchesRes, logsRes] = await Promise.all([
+      const [productsRes, lowRes, fefoRes, batchesRes, logsRes, restockRes] = await Promise.all([
         fetch(`${apiBase}/products?${productParams.toString()}`, { headers: getAuthHeaders() }),
         fetch(`${apiBase}/inventory/low-stock`, { headers: getAuthHeaders() }),
         fetch(`${apiBase}/inventory/fefo?days=${fefoDays}`, { headers: getAuthHeaders() }),
@@ -110,6 +117,7 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
           headers: getAuthHeaders(),
         }),
         fetch(`${apiBase}/inventory/logs?${logParams.toString()}`, { headers: getAuthHeaders() }),
+        fetch(`${apiBase}/restock-requests?limit=100`, { headers: getAuthHeaders() }),
       ]);
 
       if (
@@ -117,18 +125,20 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
         lowRes.status === 401 ||
         fefoRes.status === 401 ||
         batchesRes.status === 401 ||
-        logsRes.status === 401
+        logsRes.status === 401 ||
+        restockRes.status === 401
       ) {
         if (onUnauthorized) onUnauthorized();
         return;
       }
 
-      const [productsJson, lowJson, fefoJson, batchesJson, logsJson] = await Promise.all([
+      const [productsJson, lowJson, fefoJson, batchesJson, logsJson, restockJson] = await Promise.all([
         productsRes.json(),
         lowRes.json(),
         fefoRes.json(),
         batchesRes.json(),
         logsRes.json(),
+        restockRes.json(),
       ]);
 
       if (productsRes.ok && productsJson.success) {
@@ -145,6 +155,9 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
       }
       if (logsRes.ok && logsJson.success) {
         setLogs(logsJson.data || []);
+      }
+      if (restockRes.ok && restockJson.success) {
+        setRestockRequests(restockJson.data || []);
       }
     } catch {
       messageApi.error('Lỗi kết nối máy chủ khi tải dữ liệu kho');
@@ -165,6 +178,84 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
       quantity: 20,
     });
     setImportOpen(true);
+  };
+
+  const openFulfillModal = (requestDoc) => {
+    setFulfillTarget(requestDoc);
+    fulfillForm.setFieldsValue({
+      batchCode: buildSuggestedBatchCode(),
+      quantity: requestDoc.requestedQuantity || 20,
+      resolutionNote: `Đã nhập đáp ứng đề xuất của ${requestDoc.requestedBy?.username || 'thu ngân'}`,
+    });
+  };
+
+  const handleFulfillSubmit = async (values) => {
+    if (!fulfillTarget) return;
+    setSubmitting(true);
+    try {
+      const response = await fetch(`${getApiBase()}/restock-requests/${fulfillTarget._id}/fulfill`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          batchCode: values.batchCode.trim(),
+          quantity: Number(values.quantity),
+          costPrice: Number(values.costPrice),
+          expirationDate: values.expirationDate ? values.expirationDate : null,
+          resolutionNote: values.resolutionNote ? values.resolutionNote.trim() : '',
+        }),
+      });
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+      const result = await response.json();
+      if (response.ok && result.success) {
+        messageApi.success(result.message || 'Đã nhập hàng và hoàn tất đề xuất!');
+        setFulfillTarget(null);
+        fulfillForm.resetFields();
+        fetchAllData();
+      } else {
+        messageApi.error(result.message || 'Không thể xử lý đề xuất nhập hàng!');
+      }
+    } catch {
+      messageApi.error('Lỗi kết nối máy chủ khi xử lý đề xuất!');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openRejectModal = (requestDoc) => {
+    setRejectTarget(requestDoc);
+    rejectForm.setFieldsValue({ resolutionNote: '' });
+  };
+
+  const handleRejectSubmit = async (values) => {
+    if (!rejectTarget) return;
+    setSubmitting(true);
+    try {
+      const response = await fetch(`${getApiBase()}/restock-requests/${rejectTarget._id}/reject`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ resolutionNote: values.resolutionNote.trim() }),
+      });
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+      const result = await response.json();
+      if (response.ok && result.success) {
+        messageApi.success(result.message || 'Đã từ chối đề xuất nhập hàng');
+        setRejectTarget(null);
+        rejectForm.resetFields();
+        fetchAllData();
+      } else {
+        messageApi.error(result.message || 'Không thể từ chối đề xuất!');
+      }
+    } catch {
+      messageApi.error('Lỗi kết nối máy chủ khi từ chối đề xuất!');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleImportSubmit = async (values) => {
@@ -577,7 +668,81 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
     },
   ];
 
+  const pendingRestockCount = restockRequests.filter((r) => r.status === 'PENDING').length;
+
+  const restockColumns = [
+    {
+      title: 'Sản phẩm',
+      dataIndex: 'productId',
+      key: 'productId',
+      render: (p) => (
+        <div>
+          <strong>{p?.name || '-'}</strong>
+          {p?.barcode && <div style={{ fontSize: 12, color: '#8c8c8c' }}>{p.barcode}</div>}
+        </div>
+      ),
+    },
+    {
+      title: 'Thu ngân báo',
+      dataIndex: 'requestedBy',
+      key: 'requestedBy',
+      render: (u) => (u ? <Tag color="cyan">{u.username}</Tag> : '-'),
+    },
+    { title: 'Tồn lúc báo', dataIndex: 'stockAtRequest', key: 'stockAtRequest', align: 'right' },
+    {
+      title: 'SL đề xuất',
+      dataIndex: 'requestedQuantity',
+      key: 'requestedQuantity',
+      align: 'right',
+      render: (v) => <strong>{v}</strong>,
+    },
+    { title: 'Ghi chú từ quầy', dataIndex: 'note', key: 'note' },
+    {
+      title: 'Trạng thái',
+      dataIndex: 'status',
+      key: 'status',
+      render: (status) => {
+        if (status === 'PENDING') return <Tag color="gold">Chờ nhập</Tag>;
+        if (status === 'FULFILLED') return <Tag color="green">Đã nhập bổ sung</Tag>;
+        return <Tag color="red">Từ chối</Tag>;
+      },
+    },
+    {
+      title: 'Xử lý / Phản hồi',
+      key: 'resolution',
+      render: (_, record) => {
+        if (record.status === 'PENDING') {
+          return (
+            <Space size="small">
+              <Button type="primary" size="small" onClick={() => openFulfillModal(record)}>
+                Nhập hàng ngay
+              </Button>
+              <Button size="small" danger onClick={() => openRejectModal(record)}>
+                Từ chối
+              </Button>
+            </Space>
+          );
+        }
+        return (
+          <div style={{ fontSize: 12 }}>
+            {record.fulfilledBatchCode && <code>{record.fulfilledBatchCode}</code>}
+            <div>{record.resolutionNote || '-'}</div>
+          </div>
+        );
+      },
+    },
+  ];
+
   const menuItems = [
+    {
+      key: 'requests',
+      label: (
+        <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>Đề xuất từ Quầy</span>
+          {pendingRestockCount > 0 && <Badge count={pendingRestockCount} size="small" color="#1677ff" />}
+        </span>
+      ),
+    },
     {
       key: 'alerts',
       label: (
@@ -604,6 +769,45 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
   ];
 
   const renderContent = () => {
+    if (activeMenu === 'requests') {
+      const filteredRequests = restockStatusFilter
+        ? restockRequests.filter((r) => r.status === restockStatusFilter)
+        : restockRequests;
+
+      return (
+        <Card
+          title="Danh sách đề xuất nhập bổ sung từ Thu ngân"
+          size="small"
+          extra={
+            <Space wrap>
+              <Select
+                value={restockStatusFilter}
+                onChange={setRestockStatusFilter}
+                style={{ width: 165 }}
+              >
+                <Select.Option value="">Tất cả trạng thái</Select.Option>
+                <Select.Option value="PENDING">Đang chờ xử lý</Select.Option>
+                <Select.Option value="FULFILLED">Đã nhập bổ sung</Select.Option>
+                <Select.Option value="REJECTED">Đã từ chối</Select.Option>
+              </Select>
+              <Button onClick={fetchAllData} loading={loading}>
+                Làm mới
+              </Button>
+            </Space>
+          }
+        >
+          <Table
+            rowKey="_id"
+            columns={restockColumns}
+            dataSource={filteredRequests}
+            loading={loading}
+            pagination={{ pageSize: 10 }}
+            bordered
+          />
+        </Card>
+      );
+    }
+
     if (activeMenu === 'batches') {
       return (
         <Card
@@ -827,6 +1031,19 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
         </Header>
 
         <Content style={{ margin: 16, padding: 20, background: '#fff', borderRadius: 8 }}>
+          {pendingRestockCount > 0 && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              title={`Yêu cầu từ Quầy: Có ${pendingRestockCount} đề xuất bổ sung hàng do Thu ngân gửi đang chờ Kiểm kho xử lý!`}
+              action={
+                <Button size="small" type="primary" onClick={() => setActiveMenu('requests')}>
+                  Xử lý ngay
+                </Button>
+              }
+            />
+          )}
           {lowStockItems.length > 0 && (
             <Alert
               type={outOfStockCount > 0 ? 'error' : 'warning'}
@@ -871,7 +1088,119 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
 
           {renderContent()}
         </Content>
-      </Layout>
+        <Modal
+        title={
+          fulfillTarget
+            ? `Nhập hàng theo đề xuất: ${fulfillTarget.productId?.name || ''}`
+            : 'Nhập hàng theo đề xuất'
+        }
+        open={Boolean(fulfillTarget)}
+        onCancel={() => {
+          setFulfillTarget(null);
+          fulfillForm.resetFields();
+        }}
+        footer={null}
+        destroyOnHidden
+      >
+        {fulfillTarget && (
+          <Form form={fulfillForm} layout="vertical" onFinish={handleFulfillSubmit} style={{ marginTop: 12 }}>
+            <p style={{ marginBottom: 12 }}>
+              Thu ngân đề xuất: <strong>{fulfillTarget.requestedBy?.username}</strong> - SL đề xuất:{' '}
+              <strong>{fulfillTarget.requestedQuantity}</strong>
+            </p>
+            <Form.Item
+              name="batchCode"
+              label="Mã lô hàng"
+              rules={[{ required: true, message: 'Vui lòng nhập mã lô hàng!' }]}
+            >
+              <Input placeholder="Ví dụ: LO-20261219-101" />
+            </Form.Item>
+            <Form.Item
+              name="quantity"
+              label="Số lượng thực nhập"
+              rules={[{ required: true, message: 'Vui lòng nhập số lượng!' }]}
+            >
+              <InputNumber style={{ width: '100%' }} min={1} precision={0} />
+            </Form.Item>
+            <Form.Item
+              name="costPrice"
+              label="Giá vốn đơn vị (VNĐ)"
+              rules={[{ required: true, message: 'Vui lòng nhập giá vốn!' }]}
+            >
+              <InputNumber
+                style={{ width: '100%' }}
+                min={0}
+                placeholder="Nhập giá vốn"
+                formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                parser={(value) => value.replace(/\$\s?|(,*)/g, '')}
+              />
+            </Form.Item>
+            <Form.Item name="expirationDate" label="Hạn sử dụng (để trống nếu không có)">
+              <Input type="date" />
+            </Form.Item>
+            <Form.Item name="resolutionNote" label="Phản hồi gửi quầy">
+              <Input placeholder="Ví dụ: Đã nhập hàng và đưa lên kệ" />
+            </Form.Item>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button
+                onClick={() => {
+                  setFulfillTarget(null);
+                  fulfillForm.resetFields();
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="primary" htmlType="submit" loading={submitting}>
+                Nhập kho & Hoàn tất đề xuất
+              </Button>
+            </div>
+          </Form>
+        )}
+      </Modal>
+
+      <Modal
+        title={
+          rejectTarget
+            ? `Từ chối đề xuất: ${rejectTarget.productId?.name || ''}`
+            : 'Từ chối đề xuất nhập hàng'
+        }
+        open={Boolean(rejectTarget)}
+        onCancel={() => {
+          setRejectTarget(null);
+          rejectForm.resetFields();
+        }}
+        footer={null}
+        destroyOnHidden
+      >
+        {rejectTarget && (
+          <Form form={rejectForm} layout="vertical" onFinish={handleRejectSubmit} style={{ marginTop: 12 }}>
+            <Form.Item
+              name="resolutionNote"
+              label="Lý do từ chối"
+              rules={[
+                { required: true, message: 'Vui lòng nhập lý do từ chối!' },
+                { min: 3, message: 'Lý do phải có ít nhất 3 ký tự!' },
+              ]}
+            >
+              <Input.TextArea rows={3} placeholder="Ví dụ: Nhà cung cấp tạm hết hàng, ngưng nhập tuần này" />
+            </Form.Item>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button
+                onClick={() => {
+                  setRejectTarget(null);
+                  rejectForm.resetFields();
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="primary" danger htmlType="submit" loading={submitting}>
+                Xác nhận từ chối
+              </Button>
+            </div>
+          </Form>
+        )}
+      </Modal>
+    </Layout>
 
       <ChangePasswordModal
         open={changePasswordOpen}
@@ -1105,6 +1434,118 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
               </Button>
               <Button type="primary" htmlType="submit" loading={submitting}>
                 Lưu định mức
+              </Button>
+            </div>
+          </Form>
+        )}
+      </Modal>
+      <Modal
+        title={
+          fulfillTarget
+            ? `Nhập hàng theo đề xuất: ${fulfillTarget.productId?.name || ''}`
+            : 'Nhập hàng theo đề xuất'
+        }
+        open={Boolean(fulfillTarget)}
+        onCancel={() => {
+          setFulfillTarget(null);
+          fulfillForm.resetFields();
+        }}
+        footer={null}
+        destroyOnHidden
+      >
+        {fulfillTarget && (
+          <Form form={fulfillForm} layout="vertical" onFinish={handleFulfillSubmit} style={{ marginTop: 12 }}>
+            <p style={{ marginBottom: 12 }}>
+              Thu ngân đề xuất: <strong>{fulfillTarget.requestedBy?.username}</strong> - SL đề xuất:{' '}
+              <strong>{fulfillTarget.requestedQuantity}</strong>
+            </p>
+            <Form.Item
+              name="batchCode"
+              label="Mã lô hàng"
+              rules={[{ required: true, message: 'Vui lòng nhập mã lô hàng!' }]}
+            >
+              <Input placeholder="Ví dụ: LO-20261219-101" />
+            </Form.Item>
+            <Form.Item
+              name="quantity"
+              label="Số lượng thực nhập"
+              rules={[{ required: true, message: 'Vui lòng nhập số lượng!' }]}
+            >
+              <InputNumber style={{ width: '100%' }} min={1} precision={0} />
+            </Form.Item>
+            <Form.Item
+              name="costPrice"
+              label="Giá vốn đơn vị (VNĐ)"
+              rules={[{ required: true, message: 'Vui lòng nhập giá vốn!' }]}
+            >
+              <InputNumber
+                style={{ width: '100%' }}
+                min={0}
+                placeholder="Nhập giá vốn"
+                formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                parser={(value) => value.replace(/\$\s?|(,*)/g, '')}
+              />
+            </Form.Item>
+            <Form.Item name="expirationDate" label="Hạn sử dụng (để trống nếu không có)">
+              <Input type="date" />
+            </Form.Item>
+            <Form.Item name="resolutionNote" label="Phản hồi gửi quầy">
+              <Input placeholder="Ví dụ: Đã nhập hàng và đưa lên kệ" />
+            </Form.Item>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button
+                onClick={() => {
+                  setFulfillTarget(null);
+                  fulfillForm.resetFields();
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="primary" htmlType="submit" loading={submitting}>
+                Nhập kho & Hoàn tất đề xuất
+              </Button>
+            </div>
+          </Form>
+        )}
+      </Modal>
+
+      <Modal
+        title={
+          rejectTarget
+            ? `Từ chối đề xuất: ${rejectTarget.productId?.name || ''}`
+            : 'Từ chối đề xuất nhập hàng'
+        }
+        open={Boolean(rejectTarget)}
+        onCancel={() => {
+          setRejectTarget(null);
+          rejectForm.resetFields();
+        }}
+        footer={null}
+        destroyOnHidden
+      >
+        {rejectTarget && (
+          <Form form={rejectForm} layout="vertical" onFinish={handleRejectSubmit} style={{ marginTop: 12 }}>
+            <Form.Item
+              name="resolutionNote"
+              label="Lý do từ chối"
+              rules={[
+                { required: true, message: 'Vui lòng nhập lý do từ chối!' },
+                { min: 3, message: 'Lý do phải có ít nhất 3 ký tự!' },
+              ]}
+            >
+              <Input.TextArea rows={3} placeholder="Ví dụ: Nhà cung cấp tạm hết hàng, ngưng nhập tuần này" />
+            </Form.Item>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button
+                onClick={() => {
+                  setRejectTarget(null);
+                  rejectForm.resetFields();
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="primary" danger htmlType="submit" loading={submitting}>
+                Xác nhận từ chối
               </Button>
             </div>
           </Form>

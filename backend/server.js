@@ -9,6 +9,7 @@ import productRoutes from './routes/product.routes.js';
 import inventoryRoutes from './routes/inventory.routes.js';
 import orderRoutes from './routes/order.routes.js';
 import paymentRoutes from './routes/payment.routes.js';
+import restockRoutes from './routes/restock.routes.js';
 
 dotenv.config();
 
@@ -26,6 +27,7 @@ app.use('/api/products', productRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/restock-requests', restockRoutes);
 
 app.get('/', (req, res) => {
   res.send('Máy chủ MiniPOS đang hoạt động bình thường.');

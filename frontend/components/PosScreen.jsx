@@ -6,6 +6,8 @@ import QRCode from 'qrcode';
 import {
   Radio,
   Modal,
+  Form,
+  Badge,
   InputNumber,
   Button,
   Input,
@@ -183,6 +185,11 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
   const [amountReceived, setAmountReceived] = useState(null);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [restockRequests, setRestockRequests] = useState([]);
+  const [restockTarget, setRestockTarget] = useState(null);
+  const [restockHistoryOpen, setRestockHistoryOpen] = useState(false);
+  const [restockSubmitting, setRestockSubmitting] = useState(false);
+  const [restockForm] = Form.useForm();
 
   const [vietqrConfig, setVietqrConfig] = useState({
     bank: process.env.NEXT_PUBLIC_VIETQR_BANK || '',
@@ -318,9 +325,26 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
     }
   }, [debouncedSearch, selectedCategory, onUnauthorized]);
 
+  const fetchRestockRequests = useCallback(async () => {
+    try {
+      const response = await fetch(`${getApiBase()}/restock-requests`, {
+        headers: getAuthHeaders(),
+      });
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+      const result = await response.json();
+      if (response.ok && result.success) {
+        setRestockRequests(result.data || []);
+      }
+    } catch {}
+  }, [onUnauthorized]);
+
   useEffect(() => {
     fetchCategories();
-  }, [fetchCategories]);
+    fetchRestockRequests();
+  }, [fetchCategories, fetchRestockRequests]);
 
   useEffect(() => {
     fetchProducts();
@@ -676,6 +700,54 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
     messageApi.success('Đã lưu cấu hình VietQR');
   };
 
+  const openRestockModal = (product) => {
+    setRestockTarget(product);
+    restockForm.setFieldsValue({
+      requestedQuantity: Math.max(10, Number(product.minStock ?? 10) * 2),
+      note: Number(product.stock ?? 0) === 0 ? 'Khách hỏi mua tại quầy nhưng đã hết hàng' : 'Hàng tại quầy sắp hết',
+    });
+  };
+
+  const handleSubmitRestock = async (values) => {
+    if (!restockTarget) return;
+    setRestockSubmitting(true);
+    try {
+      const response = await fetch(`${getApiBase()}/restock-requests`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          productId: restockTarget._id,
+          requestedQuantity: Number(values.requestedQuantity),
+          note: values.note ? values.note.trim() : '',
+        }),
+      });
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+      const result = await response.json();
+      if (response.ok && result.success) {
+        messageApi.success(result.message || 'Đã gửi đề xuất nhập hàng tới Kiểm kho!');
+        setRestockTarget(null);
+        restockForm.resetFields();
+        fetchRestockRequests();
+      } else {
+        messageApi.error(result.message || 'Không thể gửi đề xuất nhập hàng');
+      }
+    } catch {
+      messageApi.error('Lỗi kết nối máy chủ khi gửi đề xuất nhập hàng!');
+    } finally {
+      setRestockSubmitting(false);
+    }
+  };
+
+  const pendingRestockProductIds = new Set(
+    restockRequests
+      .filter((r) => r.status === 'PENDING')
+      .map((r) => r.productId?._id || r.productId)
+  );
+  const pendingRestockCount = restockRequests.filter((r) => r.status === 'PENDING').length;
+
   const productColumns = [
     {
       title: 'Mã vạch',
@@ -725,24 +797,46 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
       },
     },
     {
-      title: '',
+      title: 'Thao tác',
       key: 'add',
-      width: 90,
+      width: 175,
       align: 'right',
       render: (_, record) => {
         const stock = Number(record.stock ?? 0);
+        const minStock = Number(record.minStock ?? 10);
+        const isLowOrOut = stock <= minStock;
+        const alreadyPending = pendingRestockProductIds.has(record._id);
+
         return (
-          <Button
-            type="primary"
-            size="small"
-            disabled={stock <= 0}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleAddToCart(record);
-            }}
-          >
-            + Thêm
-          </Button>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}>
+            {isLowOrOut &&
+              (alreadyPending ? (
+                <Tag color="gold" style={{ margin: 0 }}>
+                  Đã báo kho
+                </Tag>
+              ) : (
+                <Button
+                  size="small"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openRestockModal(record);
+                  }}
+                >
+                  Báo nhập
+                </Button>
+              ))}
+            <Button
+              type="primary"
+              size="small"
+              disabled={stock <= 0}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAddToCart(record);
+              }}
+            >
+              + Thêm
+            </Button>
+          </div>
         );
       },
     },
@@ -774,6 +868,17 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
               Thu ngân: <strong style={{ color: '#fff' }}>{username}</strong>
             </span>
           )}
+          <Badge count={pendingRestockCount} size="small">
+            <Button
+              size="small"
+              onClick={() => {
+                fetchRestockRequests();
+                setRestockHistoryOpen(true);
+              }}
+            >
+              Đề xuất kho
+            </Button>
+          </Badge>
           <Button size="small" onClick={() => setChangePasswordOpen(true)}>
             Đổi mật khẩu
           </Button>
@@ -1387,6 +1492,132 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
         onClose={() => setChangePasswordOpen(false)}
         onUnauthorized={onUnauthorized}
       />
+
+      <Modal
+        title={
+          restockTarget
+            ? `Đề xuất nhập bổ sung: ${restockTarget.name}`
+            : 'Đề xuất nhập bổ sung'
+        }
+        open={Boolean(restockTarget)}
+        onCancel={() => {
+          setRestockTarget(null);
+          restockForm.resetFields();
+        }}
+        footer={null}
+        destroyOnHidden
+      >
+        {restockTarget && (
+          <Form
+            form={restockForm}
+            layout="vertical"
+            onFinish={handleSubmitRestock}
+            style={{ marginTop: 12 }}
+          >
+            <p style={{ marginBottom: 12 }}>
+              Tồn hiện tại ở quầy: <strong>{restockTarget.stock ?? 0}</strong> (Định mức:{' '}
+              <strong>{restockTarget.minStock ?? 10}</strong>)
+            </p>
+            <Form.Item
+              name="requestedQuantity"
+              label="Số lượng đề xuất nhập thêm"
+              rules={[{ required: true, message: 'Vui lòng nhập số lượng đề xuất!' }]}
+            >
+              <InputNumber style={{ width: '100%' }} min={1} precision={0} />
+            </Form.Item>
+            <Form.Item name="note" label="Ghi chú gửi bộ phận Kiểm kho">
+              <Input.TextArea rows={3} placeholder="Ví dụ: Khách hỏi mua nhiều nhưng quầy đã hết" />
+            </Form.Item>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button
+                onClick={() => {
+                  setRestockTarget(null);
+                  restockForm.resetFields();
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="primary" htmlType="submit" loading={restockSubmitting}>
+                Gửi đề xuất
+              </Button>
+            </div>
+          </Form>
+        )}
+      </Modal>
+
+      <Modal
+        title="Theo dõi đề xuất nhập hàng gửi Kiểm kho"
+        open={restockHistoryOpen}
+        onCancel={() => setRestockHistoryOpen(false)}
+        footer={[
+          <Button
+            key="refresh"
+            onClick={() => {
+              fetchRestockRequests();
+              fetchProducts();
+            }}
+          >
+            Làm mới tồn & trạng thái
+          </Button>,
+          <Button key="close" type="primary" onClick={() => setRestockHistoryOpen(false)}>
+            Đóng
+          </Button>,
+        ]}
+        width={780}
+        destroyOnHidden
+      >
+        <Table
+          rowKey="_id"
+          size="small"
+          pagination={{ pageSize: 6 }}
+          dataSource={restockRequests}
+          columns={[
+            {
+              title: 'Sản phẩm',
+              dataIndex: 'productId',
+              key: 'productId',
+              render: (p) => (p ? `${p.name} (${p.barcode})` : '-'),
+            },
+            {
+              title: 'SL đề xuất',
+              dataIndex: 'requestedQuantity',
+              key: 'requestedQuantity',
+              align: 'right',
+            },
+            {
+              title: 'Trạng thái',
+              dataIndex: 'status',
+              key: 'status',
+              render: (status) => {
+                if (status === 'PENDING') return <Tag color="gold">Chờ Kiểm kho</Tag>;
+                if (status === 'FULFILLED') return <Tag color="green">Đã nhập bổ sung</Tag>;
+                return <Tag color="red">Từ chối</Tag>;
+              },
+            },
+            {
+              title: 'Phản hồi từ Kiểm kho',
+              key: 'resolution',
+              render: (_, record) => (
+                <div style={{ fontSize: 12 }}>
+                  {record.fulfilledBy?.username && (
+                    <div>
+                      <strong>{record.fulfilledBy.username}</strong>
+                      {record.fulfilledBatchCode && ` - Lô: ${record.fulfilledBatchCode}`}
+                    </div>
+                  )}
+                  <div>{record.resolutionNote || record.note || '-'}</div>
+                </div>
+              ),
+            },
+            {
+              title: 'Thời gian',
+              dataIndex: 'createdAt',
+              key: 'createdAt',
+              render: (v) => (v ? new Date(v).toLocaleString('vi-VN') : '-'),
+            },
+          ]}
+        />
+      </Modal>
 
       <div style={{ display: 'none' }}>
         <ReceiptTemplate ref={componentRef} orderData={lastOrderData} />

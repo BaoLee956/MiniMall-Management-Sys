@@ -192,9 +192,11 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
   });
   const [showVietqrForm, setShowVietqrForm] = useState(false);
   const [vietqrImgError, setVietqrImgError] = useState(false);
+  const [bankingMode, setBankingMode] = useState('SANDBOX');
 
   const [momoSession, setMomoSession] = useState(null);
   const [momoQrUrl, setMomoQrUrl] = useState('');
+  const [selectedQrHost, setSelectedQrHost] = useState('');
   const [momoModalOpen, setMomoModalOpen] = useState(false);
   const [momoCreating, setMomoCreating] = useState(false);
   const momoFinalizeLockRef = useRef(false);
@@ -536,7 +538,21 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
     ]
   );
 
-  const startMomoSandboxSession = async () => {
+  const buildSandboxUrlForHost = (sandboxPath, host) => {
+    const portPart = window.location.port ? `:${window.location.port}` : '';
+    return `${window.location.protocol}//${host}${portPart}${sandboxPath}`;
+  };
+
+  const handleChangeQrHost = async (nextHost) => {
+    if (!momoSession) return;
+    const nextUrl = buildSandboxUrlForHost(momoSession.sandboxPath, nextHost);
+    const nextQr = await QRCode.toDataURL(nextUrl, { width: 220, margin: 2 });
+    setSelectedQrHost(nextHost);
+    setMomoSession((prev) => (prev ? { ...prev, sandboxUrl: nextUrl } : prev));
+    setMomoQrUrl(nextQr);
+  };
+
+  const startMomoSandboxSession = async (method) => {
     setMomoCreating(true);
     momoFinalizeLockRef.current = false;
     try {
@@ -544,6 +560,7 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
+          method,
           items: cart.map((item) => ({
             productId: item._id,
             quantity: item.quantity,
@@ -557,16 +574,20 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
       const result = await response.json();
       if (response.ok && result.success) {
         const sessionData = result.data;
-        const sandboxUrl = `${window.location.origin}${sessionData.sandboxPath}`;
+        const currentHost = window.location.hostname;
+        const isLoopback = currentHost === 'localhost' || currentHost === '127.0.0.1';
+        const preferredHost = isLoopback && sessionData.lanIp ? sessionData.lanIp : currentHost;
+        const sandboxUrl = buildSandboxUrlForHost(sessionData.sandboxPath, preferredHost);
         const qrDataUrl = await QRCode.toDataURL(sandboxUrl, { width: 220, margin: 2 });
+        setSelectedQrHost(preferredHost);
         setMomoSession({ ...sessionData, sandboxUrl });
         setMomoQrUrl(qrDataUrl);
         setMomoModalOpen(true);
       } else {
-        messageApi.error(result.message || 'Không tạo được phiên thanh toán MoMo');
+        messageApi.error(result.message || 'Không tạo được phiên thanh toán QR');
       }
     } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi tạo mã MoMo!');
+      messageApi.error('Lỗi kết nối máy chủ khi tạo mã QR thanh toán!');
     } finally {
       setMomoCreating(false);
     }
@@ -632,11 +653,15 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
       return;
     }
     if (paymentMethod === 'BANKING') {
-      setConfirmPaymentOpen(true);
+      if (bankingMode === 'SANDBOX') {
+        startMomoSandboxSession('BANKING');
+      } else {
+        setConfirmPaymentOpen(true);
+      }
       return;
     }
     if (paymentMethod === 'MOMO') {
-      startMomoSandboxSession();
+      startMomoSandboxSession('MOMO');
       return;
     }
     submitOrder();
@@ -1069,95 +1094,115 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
                   border: '1px solid #eee',
                 }}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: 6,
-                  }}
-                >
-                  <span style={{ fontSize: '13px', fontWeight: 'bold' }}>
-                    Quét mã VietQR để thanh toán:
-                  </span>
-                  <Button size="small" type="link" onClick={() => setShowVietqrForm((v) => !v)}>
-                    {showVietqrForm ? 'Đóng cấu hình' : 'Cấu hình TK'}
-                  </Button>
+                <div style={{ marginBottom: 8 }}>
+                  <Radio.Group
+                    size="small"
+                    value={bankingMode}
+                    onChange={(e) => setBankingMode(e.target.value)}
+                  >
+                    <Radio.Button value="SANDBOX">QR Sandbox (Quét ĐT giả lập)</Radio.Button>
+                    <Radio.Button value="VIETQR">VietQR thật (NAPAS 247)</Radio.Button>
+                  </Radio.Group>
                 </div>
 
-                {showVietqrForm && (
-                  <form
-                    onSubmit={handleSaveVietqrConfig}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
-                      marginBottom: 8,
-                      textAlign: 'left',
-                    }}
-                  >
-                    <Input
-                      name="bank"
-                      size="small"
-                      defaultValue={vietqrConfig.bank}
-                      placeholder="Mã ngân hàng (VD: 970436)"
-                      required
-                    />
-                    <Input
-                      name="account"
-                      size="small"
-                      defaultValue={vietqrConfig.account}
-                      placeholder="Số tài khoản nhận"
-                      required
-                    />
-                    <Input
-                      name="name"
-                      size="small"
-                      defaultValue={vietqrConfig.name}
-                      placeholder="Tên chủ tài khoản"
-                    />
-                    <Button size="small" type="primary" htmlType="submit">
-                      Lưu cấu hình VietQR
-                    </Button>
-                  </form>
-                )}
-
-                {vietqrConfig.bank && vietqrConfig.account ? (
+                {bankingMode === 'SANDBOX' ? (
+                  <div style={{ fontSize: 12, color: '#555', textAlign: 'left' }}>
+                    Bấm <strong>Tạo QR Ngân hàng</strong> để tạo mã QR trỏ sang trang chuyển khoản
+                    mô phỏng. Dùng Camera điện thoại quét QR (cùng Wi-Fi) để demo không mất tiền thật.
+                  </div>
+                ) : (
                   <>
-                    {!vietqrImgError ? (
-                      <img
-                        src={`https://img.vietqr.io/image/${vietqrConfig.bank}-${vietqrConfig.account}-compact2.png?amount=${totalAmount}&addInfo=${encodeURIComponent(
-                          paymentRef
-                        )}&accountName=${encodeURIComponent(vietqrConfig.name || '')}`}
-                        alt="VietQR"
-                        onError={() => setVietqrImgError(true)}
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: 6,
+                      }}
+                    >
+                      <span style={{ fontSize: '13px', fontWeight: 'bold' }}>
+                        Quét bằng app Ngân hàng thật:
+                      </span>
+                      <Button size="small" type="link" onClick={() => setShowVietqrForm((v) => !v)}>
+                        {showVietqrForm ? 'Đóng cấu hình' : 'Cấu hình TK'}
+                      </Button>
+                    </div>
+
+                    {showVietqrForm && (
+                      <form
+                        onSubmit={handleSaveVietqrConfig}
                         style={{
-                          width: '150px',
-                          height: 'auto',
-                          maxHeight: '150px',
-                          objectFit: 'contain',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                          marginBottom: 8,
+                          textAlign: 'left',
                         }}
-                      />
+                      >
+                        <Input
+                          name="bank"
+                          size="small"
+                          defaultValue={vietqrConfig.bank}
+                          placeholder="Mã ngân hàng (VD: 970436)"
+                          required
+                        />
+                        <Input
+                          name="account"
+                          size="small"
+                          defaultValue={vietqrConfig.account}
+                          placeholder="Số tài khoản nhận"
+                          required
+                        />
+                        <Input
+                          name="name"
+                          size="small"
+                          defaultValue={vietqrConfig.name}
+                          placeholder="Tên chủ tài khoản"
+                        />
+                        <Button size="small" type="primary" htmlType="submit">
+                          Lưu cấu hình VietQR
+                        </Button>
+                      </form>
+                    )}
+
+                    {vietqrConfig.bank && vietqrConfig.account ? (
+                      <>
+                        {!vietqrImgError ? (
+                          <img
+                            src={`https://img.vietqr.io/image/${vietqrConfig.bank}-${vietqrConfig.account}-compact2.png?amount=${totalAmount}&addInfo=${encodeURIComponent(
+                              paymentRef
+                            )}&accountName=${encodeURIComponent(vietqrConfig.name || '')}`}
+                            alt="VietQR"
+                            onError={() => setVietqrImgError(true)}
+                            style={{
+                              width: '150px',
+                              height: 'auto',
+                              maxHeight: '150px',
+                              objectFit: 'contain',
+                            }}
+                          />
+                        ) : (
+                          <Alert
+                            type="warning"
+                            showIcon
+                            message="Không tải được ảnh QR từ img.vietqr.io (kiểm tra mạng hoặc mã ngân hàng/STK)"
+                            style={{ marginBottom: 6, textAlign: 'left' }}
+                          />
+                        )}
+                        <p style={{ margin: '4px 0 0', fontSize: '12px', fontWeight: 'bold' }}>
+                          NH: {vietqrConfig.bank} — STK: {vietqrConfig.account}
+                          {paymentRef ? ` — Nội dung: ${paymentRef}` : ''}
+                        </p>
+                      </>
                     ) : (
                       <Alert
                         type="warning"
                         showIcon
-                        message="Không tải được ảnh QR từ img.vietqr.io (kiểm tra mạng hoặc mã ngân hàng/STK)"
-                        style={{ marginBottom: 6, textAlign: 'left' }}
+                        message="Chưa cấu hình VietQR. Bấm 'Cấu hình TK' ở trên hoặc tạo frontend/.env.local"
+                        style={{ textAlign: 'left' }}
                       />
                     )}
-                    <p style={{ margin: '4px 0 0', fontSize: '12px', fontWeight: 'bold' }}>
-                      NH: {vietqrConfig.bank} — STK: {vietqrConfig.account}
-                      {paymentRef ? ` — Nội dung: ${paymentRef}` : ''}
-                    </p>
                   </>
-                ) : (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    message="Chưa cấu hình VietQR. Bấm 'Cấu hình TK' ở trên hoặc tạo frontend/.env.local"
-                    style={{ textAlign: 'left' }}
-                  />
                 )}
               </div>
             )}
@@ -1200,7 +1245,11 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
                   fontWeight: 'bold',
                 }}
               >
-                {paymentMethod === 'MOMO' ? 'Tạo QR MoMo' : 'Thanh Toán'}
+                {paymentMethod === 'MOMO'
+                  ? 'Tạo QR MoMo'
+                  : paymentMethod === 'BANKING' && bankingMode === 'SANDBOX'
+                  ? 'Tạo QR Ngân hàng'
+                  : 'Thanh Toán'}
               </Button>
               <Button
                 size="large"
@@ -1238,7 +1287,11 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
       </Modal>
 
       <Modal
-        title="Quét mã QR để thanh toán MoMo (Sandbox)"
+        title={
+          momoSession?.method === 'BANKING'
+            ? 'Quét mã QR Ngân hàng (Sandbox)'
+            : 'Quét mã QR để thanh toán MoMo (Sandbox)'
+        }
         open={momoModalOpen}
         onCancel={handleCancelMomoModal}
         footer={[
@@ -1247,20 +1300,25 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
           </Button>,
         ]}
         destroyOnHidden
-        width={420}
+        width={440}
       >
         {momoSession && (
           <div style={{ textAlign: 'center' }}>
             <p style={{ marginBottom: 8 }}>
               Số tiền:{' '}
-              <strong style={{ fontSize: 18, color: '#a50064' }}>
+              <strong
+                style={{
+                  fontSize: 18,
+                  color: momoSession.method === 'BANKING' ? '#006837' : '#a50064',
+                }}
+              >
                 {Number(momoSession.amount || 0).toLocaleString('vi-VN')} đ
               </strong>
             </p>
             {momoQrUrl && (
               <img
                 src={momoQrUrl}
-                alt="QR MoMo Sandbox"
+                alt="QR Sandbox"
                 style={{
                   width: 220,
                   height: 220,
@@ -1273,11 +1331,43 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
             <p style={{ margin: '8px 0 4px', fontSize: 13 }}>
               Mã giao dịch: <code>{momoSession.ref}</code>
             </p>
+            {momoSession.sandboxUrl && (
+              <p style={{ margin: '0 0 8px', fontSize: 11, color: '#666', wordBreak: 'break-all' }}>
+                Link trên QR: <code>{momoSession.sandboxUrl}</code>
+              </p>
+            )}
+            {momoSession.lanIps && momoSession.lanIps.length > 0 && momoSession.status === 'PENDING' && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  marginBottom: 8,
+                }}
+              >
+                <span style={{ fontSize: 12 }}>Host QR (dùng IP LAN cho ĐT):</span>
+                <Select
+                  size="small"
+                  value={selectedQrHost}
+                  onChange={handleChangeQrHost}
+                  style={{ width: 155 }}
+                >
+                  {Array.from(new Set([...momoSession.lanIps, window.location.hostname])).map(
+                    (host) => (
+                      <Select.Option key={host} value={host}>
+                        {host}
+                      </Select.Option>
+                    )
+                  )}
+                </Select>
+              </div>
+            )}
             {momoSession.status === 'PENDING' && (
               <Alert
                 type="info"
                 showIcon
-                message="Đang chờ khách xác nhận thanh toán trên trang MoMo Sandbox..."
+                message="Đang chờ khách quét QR bằng điện thoại (cùng Wi-Fi) hoặc mở link xác nhận..."
                 style={{ margin: '10px 0', textAlign: 'left' }}
               />
             )}
@@ -1302,9 +1392,13 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
                 type="primary"
                 block
                 onClick={() => window.open(momoSession.sandboxUrl, '_blank', 'noopener,noreferrer')}
-                style={{ background: '#a50064', borderColor: '#a50064', marginTop: 6 }}
+                style={{
+                  background: momoSession.method === 'BANKING' ? '#006837' : '#a50064',
+                  borderColor: momoSession.method === 'BANKING' ? '#006837' : '#a50064',
+                  marginTop: 6,
+                }}
               >
-                Mở trang MoMo Sandbox trên trình duyệt này
+                Mở trang Thanh toán Sandbox trên trình duyệt này
               </Button>
             )}
           </div>

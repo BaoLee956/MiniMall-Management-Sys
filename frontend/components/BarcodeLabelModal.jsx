@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Button } from 'antd';
 import JsBarcode from 'jsbarcode';
 import { useReactToPrint } from 'react-to-print';
 
 export default function BarcodeLabelModal({ product, onClose }) {
-  const svgRef = useRef(null);
   const printRef = useRef(null);
+  const [barcodeDataUrl, setBarcodeDataUrl] = useState('');
+  const [renderError, setRenderError] = useState('');
 
   const handlePrint = useReactToPrint({
     contentRef: printRef,
@@ -15,35 +16,46 @@ export default function BarcodeLabelModal({ product, onClose }) {
   });
 
   useEffect(() => {
-    if (!product || !svgRef.current) return;
-    const code = String(product.barcode || '').trim();
-    if (!code) return;
+    if (!product) {
+      setBarcodeDataUrl('');
+      setRenderError('');
+      return;
+    }
 
-    const format = /^\d{13}$/.test(code) ? 'EAN13' : 'CODE128';
-    try {
-      JsBarcode(svgRef.current, code, {
+    const code = String(product.barcode || '').trim();
+    if (!code) {
+      setBarcodeDataUrl('');
+      setRenderError('Sản phẩm chưa có mã vạch');
+      return;
+    }
+
+    const drawToCanvas = (format) => {
+      const canvas = document.createElement('canvas');
+      JsBarcode(canvas, code, {
         format,
         width: 2,
-        height: 64,
+        height: 68,
         displayValue: true,
-        fontSize: 14,
-        margin: 8,
+        fontSize: 15,
+        margin: 12,
         background: '#ffffff',
         lineColor: '#000000',
       });
+      return canvas.toDataURL('image/png');
+    };
+
+    const primaryFormat = /^\d{13}$/.test(code) ? 'EAN13' : 'CODE128';
+    try {
+      setBarcodeDataUrl(drawToCanvas(primaryFormat));
+      setRenderError('');
     } catch {
       try {
-        JsBarcode(svgRef.current, code, {
-          format: 'CODE128',
-          width: 2,
-          height: 64,
-          displayValue: true,
-          fontSize: 14,
-          margin: 8,
-          background: '#ffffff',
-          lineColor: '#000000',
-        });
-      } catch {}
+        setBarcodeDataUrl(drawToCanvas('CODE128'));
+        setRenderError('');
+      } catch {
+        setBarcodeDataUrl('');
+        setRenderError(`Không thể tạo hình mã vạch cho mã "${code}"`);
+      }
     }
   }, [product]);
 
@@ -56,7 +68,7 @@ export default function BarcodeLabelModal({ product, onClose }) {
         <Button key="close" onClick={onClose}>
           Đóng
         </Button>,
-        <Button key="print" type="primary" onClick={handlePrint}>
+        <Button key="print" type="primary" disabled={!barcodeDataUrl} onClick={handlePrint}>
           In tem mã vạch
         </Button>,
       ]}
@@ -68,8 +80,8 @@ export default function BarcodeLabelModal({ product, onClose }) {
           <div
             ref={printRef}
             style={{
-              width: '60mm',
-              padding: '10px',
+              width: '64mm',
+              padding: '12px',
               border: '1px dashed #d9d9d9',
               background: '#fff',
               textAlign: 'center',
@@ -88,10 +100,20 @@ export default function BarcodeLabelModal({ product, onClose }) {
             >
               {product.name}
             </div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#cf1322', marginBottom: 4 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#cf1322', marginBottom: 6 }}>
               {Number(product.retailPrice || 0).toLocaleString('vi-VN')} đ
             </div>
-            <svg ref={svgRef} style={{ maxWidth: '100%', height: 'auto' }} />
+            {barcodeDataUrl ? (
+              <img
+                src={barcodeDataUrl}
+                alt={product.barcode}
+                style={{ maxWidth: '100%', height: 'auto', display: 'block', margin: '0 auto' }}
+              />
+            ) : (
+              <div style={{ color: '#cf1322', fontSize: 12, padding: 12 }}>
+                {renderError || 'Đang tạo mã vạch...'}
+              </div>
+            )}
           </div>
         </div>
       )}

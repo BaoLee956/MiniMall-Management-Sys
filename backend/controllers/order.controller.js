@@ -178,16 +178,23 @@ export const createOrder = async (req, res) => {
       }
 
       let momoSession = null;
-      if (paymentMethod === 'MOMO') {
+      const requiresSandboxVerification =
+        paymentMethod === 'MOMO' ||
+        (paymentMethod === 'BANKING' && cleanPaymentRef.startsWith('BANK'));
+
+      if (requiresSandboxVerification) {
         if (!cleanPaymentRef) {
-          throw new Error('Thanh toán MoMo yêu cầu mã giao dịch đã được khách xác nhận');
+          throw new Error('Thanh toán yêu cầu mã giao dịch đã được khách xác nhận');
         }
         momoSession = await PaymentSession.findOne({ ref: cleanPaymentRef }).session(session);
         if (!momoSession || momoSession.status !== 'PAID') {
-          throw new Error('Giao dịch MoMo chưa được khách xác nhận thanh toán');
+          throw new Error('Giao dịch chưa được khách xác nhận thanh toán');
+        }
+        if (momoSession.method !== paymentMethod) {
+          throw new Error('Phương thức thanh toán không khớp với phiên giao dịch');
         }
         if (momoSession.amount !== totalAmount) {
-          throw new Error('Số tiền giao dịch MoMo không khớp với tổng đơn hàng');
+          throw new Error('Số tiền giao dịch không khớp với tổng đơn hàng');
         }
       }
 

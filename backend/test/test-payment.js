@@ -167,7 +167,34 @@ const runPaymentTests = async () => {
     }
     console.log('Kết quả: ✔ [ĐẠT] Giao dịch bị từ chối không thể thanh toán lại');
 
-    console.log('>>> Bước 10: Dọn dẹp - hủy đơn thử để hoàn kho...');
+    console.log('>>> Bước 10: Tạo phiên BANKING Sandbox, thanh toán và hoàn tất đơn...');
+    const bankSessionRes = await post('/payments/momo-sandbox', headers, { method: 'BANKING', items });
+    const bankSessionData = await bankSessionRes.json();
+    const bankRef = bankSessionData.data?.ref;
+    if (bankSessionRes.status !== 201 || !bankRef?.startsWith('BANK') || !bankSessionData.data?.lanIp) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Không tạo được phiên BANKING Sandbox hoặc thiếu lanIp', bankSessionData);
+      return;
+    }
+    const bankPayRes = await post(`/payments/sandbox/${bankRef}/pay`, publicHeaders, { otp: '123456' });
+    if (bankPayRes.status !== 200) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Thanh toán BANKING Sandbox lỗi');
+      return;
+    }
+    const bankOrderRes = await post('/orders', headers, {
+      paymentMethod: 'BANKING',
+      paymentRef: bankRef,
+      idempotencyKey: `bank-ok-${Date.now()}`,
+      items,
+    });
+    const bankOrderData = await bankOrderRes.json();
+    if (bankOrderRes.status !== 201 || bankOrderData.data.order.paymentRef !== bankRef) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Tạo đơn BANKING Sandbox lỗi', bankOrderData);
+      return;
+    }
+    await post(`/orders/${bankOrderData.data.order._id}/cancel`, headers, { cancelReason: 'Hoàn tác sau kiểm thử Banking Sandbox' });
+    console.log(`Kết quả: ✔ [ĐẠT] BANKING Sandbox thành công (ref=${bankRef}, lanIp=${bankSessionData.data.lanIp})`);
+
+    console.log('>>> Bước 11: Dọn dẹp - hủy đơn thử MoMo để hoàn kho...');
     await post(`/orders/${orderData.data.order._id}/cancel`, headers, { cancelReason: 'Hoàn tác sau kiểm thử MoMo' });
     await fetch(`${BASE_URL}/products/${productId}`, {
       method: 'PUT',

@@ -47,7 +47,10 @@ function MomoSandboxContent() {
   useEffect(() => {
     if (!session?.expiresAt) return;
     const updateTimer = () => {
-      const diff = Math.max(0, Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000));
+      const diff = Math.max(
+        0,
+        Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000)
+      );
       setSecondsLeft(diff);
     };
     updateTimer();
@@ -59,14 +62,17 @@ function MomoSandboxContent() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const response = await fetch(`${getApiBase()}/payments/sandbox/${encodeURIComponent(ref)}/pay`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          otp,
-          ...(simulateMode ? { simulate: simulateMode } : {}),
-        }),
-      });
+      const response = await fetch(
+        `${getApiBase()}/payments/sandbox/${encodeURIComponent(ref)}/pay`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            otp,
+            ...(simulateMode ? { simulate: simulateMode } : {}),
+          }),
+        }
+      );
       const result = await response.json();
       if (response.ok && result.success) {
         setSession((prev) => ({
@@ -75,7 +81,10 @@ function MomoSandboxContent() {
           paidAt: result.data.paidAt,
           transId: result.data.transId,
         }));
-        setFeedback({ type: 'success', text: 'Thanh toán thành công! Quầy thu ngân đang tự động hoàn tất đơn.' });
+        setFeedback({
+          type: 'success',
+          text: 'Thanh toán thành công! Quầy thu ngân đang tự động hoàn tất đơn.',
+        });
       } else {
         setFeedback({ type: 'error', text: result.message || 'Thanh toán thất bại' });
         if (result.message && /hết hạn|hủy|trước đó/i.test(result.message)) {
@@ -93,10 +102,13 @@ function MomoSandboxContent() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const response = await fetch(`${getApiBase()}/payments/sandbox/${encodeURIComponent(ref)}/decline`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
+      const response = await fetch(
+        `${getApiBase()}/payments/sandbox/${encodeURIComponent(ref)}/decline`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
       const result = await response.json();
       if (response.ok && result.success) {
         setSession((prev) => ({ ...prev, status: 'CANCELLED' }));
@@ -117,18 +129,22 @@ function MomoSandboxContent() {
     return `${m}:${s}`;
   };
 
+  const isBanking = session?.method === 'BANKING';
+  const primaryColor = isBanking ? '#006837' : '#a50064';
+  const secondaryColor = isBanking ? '#0f9d58' : '#d82d8b';
+
   const statusTag = (status) => {
     if (status === 'PAID' || status === 'CONSUMED') return <Tag color="green">ĐÃ THANH TOÁN</Tag>;
     if (status === 'CANCELLED') return <Tag color="red">ĐÃ HỦY</Tag>;
     if (status === 'EXPIRED') return <Tag color="default">HẾT HẠN</Tag>;
-    return <Tag color="magenta">CHỜ THANH TOÁN</Tag>;
+    return <Tag color={isBanking ? 'green' : 'magenta'}>CHỜ THANH TOÁN</Tag>;
   };
 
   return (
     <div
       style={{
         minHeight: '100vh',
-        background: 'linear-gradient(160deg, #a50064 0%, #d82d8b 50%, #f5f5f5 50%)',
+        background: `linear-gradient(160deg, ${primaryColor} 0%, ${secondaryColor} 50%, #f5f5f5 50%)`,
         display: 'flex',
         justifyContent: 'center',
         alignItems: 'center',
@@ -149,17 +165,19 @@ function MomoSandboxContent() {
               display: 'inline-block',
               padding: '6px 14px',
               borderRadius: 20,
-              background: '#a50064',
+              background: primaryColor,
               color: '#fff',
               fontWeight: 700,
               fontSize: 13,
               marginBottom: 8,
             }}
           >
-            MoMo Payment Sandbox
+            {isBanking ? 'VietQR / Banking Sandbox' : 'MoMo Payment Sandbox'}
           </div>
           <Title level={4} style={{ margin: '4px 0' }}>
-            Cổng thanh toán ví điện tử (Mô phỏng)
+            {isBanking
+              ? 'Cổng chuyển khoản Ngân hàng (Mô phỏng)'
+              : 'Cổng thanh toán ví điện tử (Mô phỏng)'}
           </Title>
           {session && statusTag(session.status)}
         </div>
@@ -195,12 +213,16 @@ function MomoSandboxContent() {
                 <Text strong>{session.merchant}</Text>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                <Text type="secondary">Hình thức:</Text>
+                <Text strong>{isBanking ? 'Chuyển khoản nhanh 24/7' : 'Ví điện tử MoMo'}</Text>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                 <Text type="secondary">Mã giao dịch:</Text>
                 <code>{session.ref}</code>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                 <Text type="secondary">Số tiền thanh toán:</Text>
-                <Text strong style={{ fontSize: 18, color: '#a50064' }}>
+                <Text strong style={{ fontSize: 18, color: primaryColor }}>
                   {Number(session.amount || 0).toLocaleString('vi-VN')} đ
                 </Text>
               </div>
@@ -214,7 +236,7 @@ function MomoSandboxContent() {
               )}
               {session.transId && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
-                  <Text type="secondary">Mã chuẩn chi MoMo:</Text>
+                  <Text type="secondary">Mã chuẩn chi:</Text>
                   <code>{session.transId}</code>
                 </div>
               )}
@@ -224,7 +246,7 @@ function MomoSandboxContent() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                    Nhập mã OTP xác thực (OTP test: <code>123456</code>):
+                    Nhập mã OTP SmartBanking (OTP test: <code>123456</code>):
                   </div>
                   <Input
                     size="large"
@@ -241,9 +263,11 @@ function MomoSandboxContent() {
                   block
                   loading={submitting}
                   onClick={() => handlePay()}
-                  style={{ background: '#a50064', borderColor: '#a50064', fontWeight: 700 }}
+                  style={{ background: primaryColor, borderColor: primaryColor, fontWeight: 700 }}
                 >
-                  Xác nhận thanh toán {Number(session.amount || 0).toLocaleString('vi-VN')} đ
+                  {isBanking
+                    ? `Xác nhận chuyển khoản ${Number(session.amount || 0).toLocaleString('vi-VN')} đ`
+                    : `Xác nhận thanh toán ${Number(session.amount || 0).toLocaleString('vi-VN')} đ`}
                 </Button>
 
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -275,7 +299,13 @@ function MomoSandboxContent() {
 
 export default function MomoSandboxPage() {
   return (
-    <Suspense fallback={<div style={{ padding: 40, textAlign: 'center' }}><Spin size="large" /></div>}>
+    <Suspense
+      fallback={
+        <div style={{ padding: 40, textAlign: 'center' }}>
+          <Spin size="large" />
+        </div>
+      }
+    >
       <MomoSandboxContent />
     </Suspense>
   );

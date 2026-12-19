@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import os from 'os';
 import mongoose from 'mongoose';
 import PaymentSession from '../models/paymentSession.model.js';
 import Product from '../models/product.model.js';
@@ -6,9 +7,38 @@ import Product from '../models/product.model.js';
 const SESSION_TTL_MS = 10 * 60 * 1000;
 const SANDBOX_OTP = '123456';
 const SANDBOX_MERCHANT = 'MINIPOS STORE';
-const REF_PATTERN = /^MOMO[0-9A-F]{8}$/;
+const ALLOWED_SANDBOX_METHODS = ['MOMO', 'BANKING'];
+const REF_PATTERN = /^(MOMO|BANK)[0-9A-F]{8}$/;
 
-const generateRef = () => `MOMO${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+const generateRef = (method) => {
+  const prefix = method === 'BANKING' ? 'BANK' : 'MOMO';
+  return `${prefix}${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+};
+
+const getLanAddresses = () => {
+  const interfaces = os.networkInterfaces();
+  const candidates = [];
+
+  for (const [name, list] of Object.entries(interfaces)) {
+    if (!list) continue;
+    for (const iface of list) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        const isVirtual = /vEthernet|WSL|VirtualBox|VMware|Hyper-V|Docker|Loopback/i.test(name);
+        candidates.push({
+          name,
+          address: iface.address,
+          priority: isVirtual ? 2 : /wi-?fi|wlan|ethernet/i.test(name) ? 0 : 1,
+        });
+      }
+    }
+  }
+
+  candidates.sort((a, b) => a.priority - b.priority);
+  return {
+    lanIp: candidates[0]?.address || '',
+    lanIps: candidates.map((c) => c.address),
+  };
+};
 
 const effectiveStatus = (session) => {
   if (session.status === 'PENDING' && session.expiresAt.getTime() <= Date.now()) {
@@ -25,7 +55,12 @@ const isOwnerOrAdmin = (session, user) =>
 
 export const createMomoSession = async (req, res) => {
   try {
-    const { items } = req.body;
+    const { items, method } = req.body;
+    const chosenMethod = method === undefined ? 'MOMO' : method;
+
+    if (typeof chosenMethod !== 'string' || !ALLOWED_SANDBOX_METHODS.includes(chosenMethod)) {
+      return sendError(res, 400, 'Phương thức thanh toán sandbox không hợp lệ');
+    }
 
     if (!Array.isArray(items) || items.length === 0) {
       return sendError(res, 400, 'Danh sách sản phẩm là bắt buộc');
@@ -67,8 +102,8 @@ export const createMomoSession = async (req, res) => {
     for (let attempt = 0; attempt < 5 && !session; attempt += 1) {
       try {
         session = await PaymentSession.create({
-          ref: generateRef(),
-          method: 'MOMO',
+          ref: generateRef(chosenMethod),
+          method: chosenMethod,
           amount,
           expiresAt: new Date(Date.now() + SESSION_TTL_MS),
           createdBy: req.user.id,
@@ -84,19 +119,24 @@ export const createMomoSession = async (req, res) => {
       return sendError(res, 500, 'Không thể tạo mã giao dịch, vui lòng thử lại');
     }
 
+    const { lanIp, lanIps } = getLanAddresses();
+
     return res.status(201).json({
       success: true,
-      message: 'Tạo phiên thanh toán MoMo mô phỏng thành công',
+      message: `Tạo phiên thanh toán ${chosenMethod} mô phỏng thành công`,
       data: {
         ref: session.ref,
+        method: session.method,
         amount: session.amount,
         status: effectiveStatus(session),
         expiresAt: session.expiresAt,
         sandboxPath: `/momo-sandbox?ref=${session.ref}`,
+        lanIp,
+        lanIps,
       },
     });
   } catch (error) {
-    return sendError(res, 500, 'Lỗi máy chủ khi tạo phiên thanh toán MoMo');
+    return sendError(res, 500, 'Lỗi máy chủ khi tạo phiên thanh toán mô phỏng');
   }
 };
 
@@ -120,6 +160,7 @@ export const getSessionStatus = async (req, res) => {
       message: 'Lấy trạng thái giao dịch thành công',
       data: {
         ref: session.ref,
+        method: session.method,
         amount: session.amount,
         status: effectiveStatus(session),
         expiresAt: session.expiresAt,
@@ -155,7 +196,7 @@ export const cancelSession = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: 'Đã hủy giao dịch MoMo',
+      message: 'Đã hủy giao dịch',
       data: { ref: session.ref, status: session.status },
     });
   } catch (error) {
@@ -180,6 +221,7 @@ export const getSandboxSession = async (req, res) => {
       message: 'Lấy thông tin giao dịch thành công',
       data: {
         ref: session.ref,
+        method: session.method,
         merchant: SANDBOX_MERCHANT,
         amount: session.amount,
         status: effectiveStatus(session),
@@ -219,14 +261,21 @@ export const sandboxPay = async (req, res) => {
     }
 
     if (simulate === 'INSUFFICIENT_BALANCE') {
-      return sendError(res, 400, 'Số dư ví MoMo không đủ để thực hiện giao dịch');
+      return sendError(
+        res,
+        400,
+        session.method === 'BANKING'
+          ? 'Số dư tài khoản ngân hàng không đủ để thực hiện giao dịch'
+          : 'Số dư ví MoMo không đủ để thực hiện giao dịch'
+      );
     }
 
     if (typeof otp !== 'string' || otp !== SANDBOX_OTP) {
       return sendError(res, 400, 'Mã OTP không chính xác');
     }
 
-    const transId = `MM${Date.now()}${crypto.randomInt(100, 999)}`;
+    const prefix = session.method === 'BANKING' ? 'BK' : 'MM';
+    const transId = `${prefix}${Date.now()}${crypto.randomInt(100, 999)}`;
     const updated = await PaymentSession.findOneAndUpdate(
       { ref, status: 'PENDING', expiresAt: { $gt: new Date() } },
       { status: 'PAID', paidAt: new Date(), transId },
@@ -242,6 +291,7 @@ export const sandboxPay = async (req, res) => {
       message: 'Thanh toán thành công',
       data: {
         ref: updated.ref,
+        method: updated.method,
         amount: updated.amount,
         status: updated.status,
         paidAt: updated.paidAt,

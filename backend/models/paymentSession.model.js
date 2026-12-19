@@ -11,7 +11,7 @@ const paymentSessionSchema = new mongoose.Schema(
     method: {
       type: String,
       enum: {
-        values: ['MOMO'],
+        values: ['MOMO', 'BANKING'],
         message: 'Phương thức giao dịch không hợp lệ',
       },
       default: 'MOMO',

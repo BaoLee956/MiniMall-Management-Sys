@@ -818,15 +818,12 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
               ref={barcodeInputRef}
               size="large"
               autoFocus
-              placeholder="Quét hoặc nhập mã vạch sản phẩm (phím tắt F2) rồi nhấn Enter..."
+              placeholder="Quét mã vạch bằng máy quét (phím tắt F2)..."
               value={barcodeInput}
               onChange={(e) => setBarcodeInput(e.target.value)}
               onPressEnter={handleBarcodeSubmit}
               style={{ flex: 1 }}
             />
-            <Button size="large" type="primary" onClick={handleBarcodeSubmit}>
-              Thêm theo mã
-            </Button>
             <Button
               size="large"
               onClick={() => setCameraOpen(true)}
@@ -851,10 +848,10 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
           >
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ fontWeight: 600, fontSize: 13, color: '#555' }}>
-                Tìm thủ công:
+                Tìm theo tên:
               </span>
               <Input
-                placeholder="Tìm theo tên hoặc mã vạch..."
+                placeholder="Tìm tên sản phẩm (không cần gõ dấu, VD: dau, sua tuoi)..."
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 allowClear

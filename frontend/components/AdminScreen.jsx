@@ -39,7 +39,11 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
   const [activeMenu, setActiveMenu] = useState('products');
   const [collapsed, setCollapsed] = useState(false);
   const [products, setProducts] = useState([]);
+  const [allProducts, setAllProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [searchText, setSearchText] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -49,10 +53,24 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchText);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${getApiBase()}/products?includeInactive=true`, {
+      const params = new URLSearchParams({ includeInactive: 'true' });
+      if (debouncedSearch.trim()) {
+        params.set('search', debouncedSearch.trim());
+      }
+      if (selectedCategory) {
+        params.set('categoryId', selectedCategory);
+      }
+      const response = await fetch(`${getApiBase()}/products?${params.toString()}`, {
         headers: getAuthHeaders(),
       });
       if (response.status === 401) {
@@ -62,6 +80,9 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
       const result = await response.json();
       if (result.success) {
         setProducts(result.data);
+        if (!debouncedSearch.trim() && !selectedCategory) {
+          setAllProducts(result.data);
+        }
       } else {
         messageApi.error(result.message || 'Không thể lấy danh sách sản phẩm');
       }
@@ -70,7 +91,7 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
     } finally {
       setLoading(false);
     }
-  }, [messageApi, onUnauthorized]);
+  }, [debouncedSearch, selectedCategory, messageApi, onUnauthorized]);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -314,7 +335,12 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
       );
     }
     if (activeMenu === 'inventory') {
-      return <InventoryTab products={products} onUnauthorized={onUnauthorized} />;
+      return (
+        <InventoryTab
+          products={allProducts.length > 0 ? allProducts : products}
+          onUnauthorized={onUnauthorized}
+        />
+      );
     }
     if (activeMenu === 'users') {
       return <UsersTab onUnauthorized={onUnauthorized} />;
@@ -324,7 +350,37 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
     }
     return (
       <>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: 16,
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', gap: 10, flex: 1, minWidth: 280, flexWrap: 'wrap' }}>
+            <Input
+              placeholder="Tìm tên sản phẩm (không cần gõ dấu, VD: dau, sua tuoi)..."
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              allowClear
+              style={{ flex: 2, minWidth: 220, maxWidth: 360 }}
+            />
+            <Select
+              value={selectedCategory}
+              onChange={(val) => setSelectedCategory(val)}
+              style={{ minWidth: 180 }}
+            >
+              <Select.Option value="">Tất cả danh mục</Select.Option>
+              {categories.map((cat) => (
+                <Select.Option key={cat._id} value={cat._id}>
+                  {cat.name}
+                </Select.Option>
+              ))}
+            </Select>
+          </div>
           <Button type="primary" onClick={handleOpenModal}>
             Thêm Sản phẩm
           </Button>

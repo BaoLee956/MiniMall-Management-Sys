@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { normalizeVietnamese } from '../utils/text.js';
 
 const productSchema = new mongoose.Schema(
   {
@@ -13,6 +14,11 @@ const productSchema = new mongoose.Schema(
       required: [true, 'Tên sản phẩm là bắt buộc'],
       unique: true,
       trim: true,
+    },
+    nameNormalized: {
+      type: String,
+      default: '',
+      index: true,
     },
     retailPrice: {
       type: Number,
@@ -35,6 +41,12 @@ const productSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+productSchema.pre('validate', function syncNormalizedName() {
+  if (this.name) {
+    this.nameNormalized = normalizeVietnamese(this.name);
+  }
+});
 
 const Product = mongoose.model('Product', productSchema);
 

@@ -2,6 +2,7 @@ import Product from '../models/product.model.js';
 import Category from '../models/category.model.js';
 import Inventory from '../models/inventory.model.js';
 import { generateUniqueEan13 } from '../utils/barcode.js';
+import { normalizeVietnamese } from '../utils/text.js';
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -24,11 +25,17 @@ export const getAllProducts = async (req, res) => {
     }
 
     if (typeof search === 'string' && search.trim()) {
-      const safeSearch = escapeRegex(search.trim());
-      filter.$or = [
-        { name: { $regex: safeSearch, $options: 'i' } },
-        { barcode: { $regex: safeSearch, $options: 'i' } },
-      ];
+      const normalizedQuery = normalizeVietnamese(search);
+      const safeRaw = escapeRegex(search.trim());
+      if (normalizedQuery) {
+        const safeNormalized = escapeRegex(normalizedQuery);
+        filter.$or = [
+          { nameNormalized: { $regex: safeNormalized, $options: 'i' } },
+          { name: { $regex: safeRaw, $options: 'i' } },
+        ];
+      } else {
+        filter.name = { $regex: safeRaw, $options: 'i' };
+      }
     }
 
     const products = await Product.find(filter)
@@ -151,6 +158,7 @@ export const createProduct = async (req, res) => {
     const product = await Product.create({
       barcode: finalBarcode,
       name: cleanName,
+      nameNormalized: normalizeVietnamese(cleanName),
       retailPrice: parsedPrice,
       categoryId: categoryId.trim(),
       imageUrl: typeof imageUrl === 'string' ? imageUrl.trim() : '',
@@ -222,6 +230,7 @@ export const updateProduct = async (req, res) => {
           data: null,
         });
       }
+      updateData.nameNormalized = normalizeVietnamese(updateData.name);
     }
 
     if (updateData.barcode !== undefined) {

@@ -133,8 +133,10 @@ const cleanupAndSeed = async () => {
 
       const key = prod.name.trim().toLowerCase();
       if (!prodByKey.has(key)) {
-        if (prod.imageUrl === 'https://example.com/tra-xanh.jpg') {
-          prod.imageUrl = '';
+        if (!prod.nameNormalized || prod.imageUrl === 'https://example.com/tra-xanh.jpg') {
+          if (prod.imageUrl === 'https://example.com/tra-xanh.jpg') {
+            prod.imageUrl = '';
+          }
           await prod.save();
         }
         prodByKey.set(key, prod);

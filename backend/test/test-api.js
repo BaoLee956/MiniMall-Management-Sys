@@ -178,6 +178,28 @@ const runTests = async () => {
       return;
     }
 
+    const accentFreeRes = await fetch(
+      `${BASE_URL}/products?search=${encodeURIComponent(`san pham ${stamp}`)}`,
+      { headers }
+    );
+    const accentFreeData = await accentFreeRes.json();
+    const barcodeInSearchRes = await fetch(
+      `${BASE_URL}/products?search=${encodeURIComponent(uniqueBarcode)}`,
+      { headers }
+    );
+    const barcodeInSearchData = await barcodeInSearchRes.json();
+    if (
+      accentFreeRes.status === 200 &&
+      accentFreeData.data?.some((p) => p._id === createdProductId) &&
+      barcodeInSearchData.data?.every((p) => p._id !== createdProductId)
+    ) {
+      console.log('Kết quả: [ĐẠT] Tìm kiếm tiếng Việt không dấu theo tên hoạt động (không tìm theo mã)');
+    } else {
+      console.log('Kết quả: [THẤT BẠI] Tìm kiếm không dấu hoặc tách tìm kiếm mã chưa đúng');
+      process.exitCode = 1;
+      return;
+    }
+
     console.log('>>> Bước 4: Tạo sản phẩm KHÔNG gửi barcode, kỳ vọng server tự sinh EAN-13 hợp lệ...');
     const autoCreateRes = await fetch(`${BASE_URL}/products`, {
       method: 'POST',

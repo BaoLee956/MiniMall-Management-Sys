@@ -13,7 +13,8 @@
     "test:auth": "node test/test-auth.js",
     "test:payment": "node test/test-payment.js",
     "test:restock": "node test/test-restock.js",
-    "test": "node test/test-api.js && node test/test-order.js && node test/test-auth.js && node test/test-payment.js && node test/test-restock.js"
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
+    "test:legacy": "node test/test-api.js && node test/test-order.js && node test/test-auth.js && node test/test-payment.js && node test/test-restock.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -22,5 +23,10 @@
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.9.5"
+  },
+  "devDependencies": {
+    "jest": "^30.5.2",
+    "mongodb-memory-server": "^12.1.0",
+    "supertest": "^7.3.2"
   }
 }

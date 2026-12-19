@@ -132,10 +132,11 @@ ADMIN_USERNAME=admin
 ADMIN_PASSWORD=123
 ```
 
-Khởi tạo tài khoản **Admin** gốc và dữ liệu danh mục/sản phẩm/tồn kho mẫu:
+Khởi tạo tài khoản **Admin** gốc, tài khoản demo **Thu ngân** và **Kiểm kho**, cùng dữ liệu danh mục/sản phẩm/tồn kho mẫu:
 
 ```bash
 npm run seed:admin
+npm run seed:staff
 npm run seed:catalog
 ```
 
@@ -152,7 +153,7 @@ cd backend
 npm test
 ```
 
-Các script kiểm thử cũ (gọi vào Backend đang chạy, cần dữ liệu seed) vẫn chạy được bằng `npm run test:legacy` hoặc từng kịch bản: `npm run test:catalog`, `npm run test:order`, `npm run test:auth`, `npm run test:payment`, `npm run test:restock`. Chúng sẽ được chuyển dần sang Jest.
+Các script kiểm thử cũ chưa chuyển sang Jest (gọi vào Backend đang chạy, cần chạy các lệnh seed trước) vẫn chạy được bằng `npm run test:legacy` hoặc từng kịch bản: `npm run test:order`, `npm run test:payment`, `npm run test:restock`.
 
 ---
 
@@ -193,7 +194,7 @@ npm run build
 
 ## Tài khoản kiểm thử mặc định
 
-Sau khi chạy `npm run seed:admin` và `npm test`:
+Sau khi chạy `npm run seed:admin` và `npm run seed:staff`:
 - **Admin:** `username: admin` / `password: 123` → Màn hình Quản trị (`AdminScreen`).
 - **Thu ngân (Cashier):** `username: cashier` / `password: 12345678` → Màn hình Bán hàng (`PosScreen`).
 - **Kiểm kho (Inventory):** `username: inventory` / `password: 12345678` → Màn hình Kiểm kho (`InventoryScreen`).

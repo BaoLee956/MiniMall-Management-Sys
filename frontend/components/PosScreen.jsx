@@ -8,6 +8,7 @@ import {
   Modal,
   Form,
   Badge,
+  Grid,
   InputNumber,
   Button,
   Input,
@@ -209,6 +210,9 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
 
   const componentRef = useRef(null);
   const [messageApi, contextHolder] = message.useMessage();
+  const screens = Grid.useBreakpoint();
+  const isStacked = screens.lg === false;
+  const isMobile = screens.md === false;
 
   const handlePrint = useReactToPrint({
     contentRef: componentRef,
@@ -753,7 +757,8 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
       title: 'Mã vạch',
       dataIndex: 'barcode',
       key: 'barcode',
-      width: 150,
+      width: 145,
+      responsive: ['sm'],
       render: (code) => <code style={{ fontSize: 12 }}>{code}</code>,
     },
     {
@@ -843,27 +848,37 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f5f5f5' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        minHeight: '100vh',
+        height: isStacked ? 'auto' : '100vh',
+        background: '#f5f5f5',
+      }}
+    >
       {contextHolder}
 
       <div
         style={{
-          height: 54,
+          minHeight: 54,
           background: '#001529',
           color: '#fff',
-          padding: '0 20px',
+          padding: isMobile ? '8px 12px' : '8px 20px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 8,
           flexShrink: 0,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <strong style={{ fontSize: 17 }}>MINIPOS THU NGÂN</strong>
-          <Tag color="blue">Bán hàng quầy</Tag>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: isMobile ? 15 : 17 }}>MINIPOS THU NGÂN</strong>
+          {!isMobile && <Tag color="blue">Bán hàng quầy</Tag>}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {username && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {username && !isMobile && (
             <span style={{ fontSize: 13, color: '#d9d9d9' }}>
               Thu ngân: <strong style={{ color: '#fff' }}>{username}</strong>
             </span>
@@ -890,42 +905,50 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
         </div>
       </div>
 
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: isStacked ? 'column' : 'row',
+          flex: 1,
+          overflow: isStacked ? 'visible' : 'hidden',
+        }}
+      >
         <div
           style={{
-            flex: 6,
-            padding: '16px',
+            flex: isStacked ? 'none' : 6,
+            minWidth: 0,
+            padding: isMobile ? '10px' : '16px',
             display: 'flex',
             flexDirection: 'column',
             gap: '12px',
-            overflow: 'hidden',
+            overflow: isStacked ? 'visible' : 'hidden',
           }}
         >
           <div
             style={{
               background: '#fff',
-              padding: '12px 14px',
+              padding: isMobile ? '10px' : '12px 14px',
               borderRadius: 8,
               border: '1px solid #f0f0f0',
               display: 'flex',
               flexDirection: 'column',
-              flex: 1,
-              overflow: 'hidden',
+              flex: isStacked ? 'none' : 1,
+              overflow: isStacked ? 'visible' : 'hidden',
               gap: 12,
             }}
           >
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <Input
                 placeholder="Tìm tên sản phẩm (không cần gõ dấu, VD: dau, sua tuoi)..."
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 allowClear
-                style={{ flex: 2, minWidth: 200 }}
+                style={{ flex: '2 1 190px', minWidth: 0 }}
               />
               <Select
                 value={selectedCategory}
                 onChange={(val) => setSelectedCategory(val)}
-                style={{ flex: 1, minWidth: 160 }}
+                style={{ flex: '1 1 150px', minWidth: 140 }}
               >
                 <Select.Option value="">Tất cả danh mục</Select.Option>
                 {categories.map((cat) => (
@@ -950,14 +973,15 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
               </Button>
             </div>
 
-            <div style={{ flex: 1, overflowY: 'auto' }}>
+            <div style={{ flex: isStacked ? 'none' : 1, overflowY: isStacked ? 'visible' : 'auto' }}>
               <Table
                 rowKey="_id"
                 columns={productColumns}
                 dataSource={products}
                 loading={loadingProducts}
                 size="small"
-                pagination={{ pageSize: 10, size: 'small' }}
+                scroll={{ x: 520 }}
+                pagination={{ pageSize: isStacked ? 6 : 10, size: 'small' }}
                 onRow={(record) => {
                   const out = Number(record.stock ?? 0) <= 0;
                   return {
@@ -977,13 +1001,16 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
 
         <div
           style={{
-            flex: 4,
-            padding: '16px',
-            borderLeft: '1px solid #e8e8e8',
+            flex: isStacked ? 'none' : 4,
+            minWidth: isStacked ? '100%' : 330,
+            padding: isMobile ? '12px' : '16px',
+            borderLeft: isStacked ? 'none' : '1px solid #e8e8e8',
+            borderTop: isStacked ? '2px solid #e8e8e8' : 'none',
             backgroundColor: '#fff',
             display: 'flex',
             flexDirection: 'column',
-            overflow: 'hidden',
+            overflow: isStacked ? 'visible' : 'hidden',
+            boxSizing: 'border-box',
           }}
         >
           <div
@@ -1012,7 +1039,7 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
             )}
           </div>
 
-          <div style={{ flex: 1, overflowY: 'auto', paddingRight: 4 }}>
+          <div style={{ flex: isStacked ? 'none' : 1, overflowY: isStacked ? 'visible' : 'auto', paddingRight: 4, maxHeight: isStacked ? 320 : 'none' }}>
             {cart.length === 0 ? (
               <div style={{ color: '#999', textAlign: 'center', marginTop: 40 }}>
                 Quét mã vạch hoặc chọn sản phẩm bên trái để thêm vào giỏ.
@@ -1563,12 +1590,14 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
             Đóng
           </Button>,
         ]}
-        width={780}
+        width={isMobile ? '95%' : 780}
+        style={{ maxWidth: 'calc(100vw - 24px)' }}
         destroyOnHidden
       >
         <Table
           rowKey="_id"
           size="small"
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 6 }}
           dataSource={restockRequests}
           columns={[

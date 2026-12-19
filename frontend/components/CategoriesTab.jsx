@@ -77,6 +77,7 @@ export default function CategoriesTab({ categories, onRefresh, onUnauthorized })
         rowKey="_id"
         columns={columns}
         dataSource={categories}
+        scroll={{ x: 'max-content' }}
         pagination={{ pageSize: 8 }}
         bordered
       />

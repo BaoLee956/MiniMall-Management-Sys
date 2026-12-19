@@ -211,7 +211,7 @@ export default function ReportsTab({ onUnauthorized }) {
   return (
     <div>
       {contextHolder}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
         <span style={{ fontWeight: 600 }}>Chọn ngày báo cáo:</span>
         <input
           type="date"
@@ -231,7 +231,7 @@ export default function ReportsTab({ onUnauthorized }) {
         </Button>
       </div>
 
-      <Row gutter={16} style={{ marginBottom: 16 }}>
+      <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={12} md={6}>
           <Card>
             <Statistic
@@ -265,13 +265,14 @@ export default function ReportsTab({ onUnauthorized }) {
         </Col>
       </Row>
 
-      <Row gutter={16} style={{ marginBottom: 16 }}>
+      <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={24} md={12}>
           <Card title="Theo phương thức thanh toán" size="small">
             <Table
               rowKey="method"
               columns={paymentColumns}
               dataSource={report?.byPaymentMethod || []}
+              scroll={{ x: 'max-content' }}
               pagination={false}
               size="small"
               loading={loading}
@@ -284,6 +285,7 @@ export default function ReportsTab({ onUnauthorized }) {
               rowKey="name"
               columns={topProductColumns}
               dataSource={report?.topProducts || []}
+              scroll={{ x: 'max-content' }}
               pagination={false}
               size="small"
               loading={loading}
@@ -298,6 +300,7 @@ export default function ReportsTab({ onUnauthorized }) {
           columns={orderColumns}
           dataSource={report?.orders || []}
           loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 8 }}
           bordered
         />
@@ -329,6 +332,7 @@ export default function ReportsTab({ onUnauthorized }) {
               ]
         }
         width={650}
+        style={{ maxWidth: 'calc(100vw - 24px)' }}
         destroyOnHidden
       >
         {detailData && (
@@ -360,6 +364,7 @@ export default function ReportsTab({ onUnauthorized }) {
               rowKey="_id"
               columns={detailColumns}
               dataSource={detailData.details || []}
+              scroll={{ x: 'max-content' }}
               pagination={false}
               size="small"
               bordered

@@ -4,6 +4,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Layout,
   Menu,
+  Drawer,
+  Grid,
   Table,
   Button,
   Modal,
@@ -38,6 +40,9 @@ const SECTION_TITLES = {
 export default function AdminScreen({ username, onLogout, onUnauthorized }) {
   const [activeMenu, setActiveMenu] = useState('products');
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const screens = Grid.useBreakpoint();
+  const isMobile = screens.md === false;
   const [products, setProducts] = useState([]);
   const [allProducts, setAllProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -410,6 +415,7 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
           columns={columns}
           dataSource={products}
           loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 8 }}
           bordered
         />
@@ -420,7 +426,40 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
   return (
     <Layout style={{ minHeight: '100vh' }}>
       {contextHolder}
-      <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={220}>
+      {!isMobile && (
+        <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={220}>
+          <div
+            style={{
+              height: 56,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#fff',
+              fontWeight: 700,
+              fontSize: collapsed ? 14 : 17,
+              borderBottom: '1px solid rgba(255,255,255,0.1)',
+            }}
+          >
+            {collapsed ? 'MPOS' : 'MiniMall Admin'}
+          </div>
+          <Menu
+            theme="dark"
+            mode="inline"
+            selectedKeys={[activeMenu]}
+            onClick={(e) => setActiveMenu(e.key)}
+            items={menuItems}
+          />
+        </Sider>
+      )}
+
+      <Drawer
+        placement="left"
+        open={isMobile && mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        width={230}
+        closable={false}
+        styles={{ body: { padding: 0, background: '#001529' } }}
+      >
         <div
           style={{
             height: 56,
@@ -429,39 +468,52 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
             justifyContent: 'center',
             color: '#fff',
             fontWeight: 700,
-            fontSize: collapsed ? 14 : 17,
+            fontSize: 17,
             borderBottom: '1px solid rgba(255,255,255,0.1)',
           }}
         >
-          {collapsed ? 'MPOS' : 'MiniMall Admin'}
+          MiniMall Admin
         </div>
         <Menu
           theme="dark"
           mode="inline"
           selectedKeys={[activeMenu]}
-          onClick={(e) => setActiveMenu(e.key)}
+          onClick={(e) => {
+            setActiveMenu(e.key);
+            setMobileMenuOpen(false);
+          }}
           items={menuItems}
         />
-      </Sider>
+      </Drawer>
 
-      <Layout>
+      <Layout style={{ minWidth: 0 }}>
         <Header
           style={{
             background: '#fff',
-            padding: '0 24px',
-            height: 56,
-            lineHeight: '56px',
+            padding: isMobile ? '10px 14px' : '8px 24px',
+            height: 'auto',
+            minHeight: 56,
+            lineHeight: 'normal',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 8,
             borderBottom: '1px solid #f0f0f0',
           }}
         >
-          <Title level={4} style={{ margin: 0 }}>
-            {SECTION_TITLES[activeMenu]}
-          </Title>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {username && (
+            {isMobile && (
+              <Button size="small" onClick={() => setMobileMenuOpen(true)}>
+                Menu
+              </Button>
+            )}
+            <Title level={isMobile ? 5 : 4} style={{ margin: 0 }}>
+              {SECTION_TITLES[activeMenu]}
+            </Title>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {username && !isMobile && (
               <span style={{ fontSize: 13, color: '#595959' }}>
                 Xin chào, <strong>{username}</strong>
               </span>
@@ -477,7 +529,15 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
           </div>
         </Header>
 
-        <Content style={{ margin: 16, padding: 20, background: '#fff', borderRadius: 8 }}>
+        <Content
+          style={{
+            margin: isMobile ? 8 : 16,
+            padding: isMobile ? 12 : 20,
+            background: '#fff',
+            borderRadius: 8,
+            minWidth: 0,
+          }}
+        >
           {renderContent()}
         </Content>
       </Layout>

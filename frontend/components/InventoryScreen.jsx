@@ -4,6 +4,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Layout,
   Menu,
+  Drawer,
+  Grid,
   Table,
   Button,
   Modal,
@@ -56,6 +58,9 @@ const buildSuggestedBatchCode = () => {
 export default function InventoryScreen({ username, onLogout, onUnauthorized }) {
   const [activeMenu, setActiveMenu] = useState('alerts');
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const screens = Grid.useBreakpoint();
+  const isMobile = screens.md === false;
   const [loading, setLoading] = useState(false);
   const [products, setProducts] = useState([]);
   const [lowStockItems, setLowStockItems] = useState([]);
@@ -801,6 +806,7 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
             columns={restockColumns}
             dataSource={filteredRequests}
             loading={loading}
+            scroll={{ x: 'max-content' }}
             pagination={{ pageSize: 10 }}
             bordered
           />
@@ -831,6 +837,7 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
             columns={batchColumns}
             dataSource={batchesData.batches || []}
             loading={loading}
+            scroll={{ x: 'max-content' }}
             pagination={{ pageSize: 10 }}
             bordered
             onRow={(record) => {
@@ -865,6 +872,7 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
             columns={fefoColumns}
             dataSource={fefoBatches}
             loading={loading}
+            scroll={{ x: 'max-content' }}
             pagination={{ pageSize: 10 }}
             bordered
             onRow={(record) => {
@@ -901,6 +909,7 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
             columns={thresholdColumns}
             dataSource={products}
             loading={loading}
+            scroll={{ x: 'max-content' }}
             pagination={{ pageSize: 10 }}
             bordered
           />
@@ -936,6 +945,7 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
             columns={logColumns}
             dataSource={logs}
             loading={loading}
+            scroll={{ x: 'max-content' }}
             pagination={{ pageSize: 12 }}
             bordered
           />
@@ -963,6 +973,7 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
           columns={lowStockColumns}
           dataSource={lowStockItems}
           loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 10 }}
           bordered
         />
@@ -973,7 +984,40 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
   return (
     <Layout style={{ minHeight: '100vh' }}>
       {contextHolder}
-      <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={235}>
+      {!isMobile && (
+        <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={235}>
+          <div
+            style={{
+              height: 56,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#fff',
+              fontWeight: 700,
+              fontSize: collapsed ? 14 : 16,
+              borderBottom: '1px solid rgba(255,255,255,0.1)',
+            }}
+          >
+            {collapsed ? 'KHO' : 'MiniMall Kiểm Kho'}
+          </div>
+          <Menu
+            theme="dark"
+            mode="inline"
+            selectedKeys={[activeMenu]}
+            onClick={(e) => setActiveMenu(e.key)}
+            items={menuItems}
+          />
+        </Sider>
+      )}
+
+      <Drawer
+        placement="left"
+        open={isMobile && mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        width={245}
+        closable={false}
+        styles={{ body: { padding: 0, background: '#001529' } }}
+      >
         <div
           style={{
             height: 56,
@@ -982,39 +1026,52 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
             justifyContent: 'center',
             color: '#fff',
             fontWeight: 700,
-            fontSize: collapsed ? 14 : 16,
+            fontSize: 16,
             borderBottom: '1px solid rgba(255,255,255,0.1)',
           }}
         >
-          {collapsed ? 'KHO' : 'MiniMall Kiểm Kho'}
+          MiniMall Kiểm Kho
         </div>
         <Menu
           theme="dark"
           mode="inline"
           selectedKeys={[activeMenu]}
-          onClick={(e) => setActiveMenu(e.key)}
+          onClick={(e) => {
+            setActiveMenu(e.key);
+            setMobileMenuOpen(false);
+          }}
           items={menuItems}
         />
-      </Sider>
+      </Drawer>
 
-      <Layout>
+      <Layout style={{ minWidth: 0 }}>
         <Header
           style={{
             background: '#fff',
-            padding: '0 24px',
-            height: 56,
-            lineHeight: '56px',
+            padding: isMobile ? '10px 14px' : '8px 24px',
+            height: 'auto',
+            minHeight: 56,
+            lineHeight: 'normal',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 8,
             borderBottom: '1px solid #f0f0f0',
           }}
         >
-          <Title level={4} style={{ margin: 0 }}>
-            {SECTION_TITLES[activeMenu]}
-          </Title>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {username && (
+            {isMobile && (
+              <Button size="small" onClick={() => setMobileMenuOpen(true)}>
+                Menu
+              </Button>
+            )}
+            <Title level={isMobile ? 5 : 4} style={{ margin: 0 }}>
+              {SECTION_TITLES[activeMenu]}
+            </Title>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {username && !isMobile && (
               <span style={{ fontSize: 13, color: '#595959' }}>
                 Kiểm kho: <strong>{username}</strong>
               </span>
@@ -1030,7 +1087,15 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
           </div>
         </Header>
 
-        <Content style={{ margin: 16, padding: 20, background: '#fff', borderRadius: 8 }}>
+        <Content
+          style={{
+            margin: isMobile ? 8 : 16,
+            padding: isMobile ? 12 : 20,
+            background: '#fff',
+            borderRadius: 8,
+            minWidth: 0,
+          }}
+        >
           {pendingRestockCount > 0 && (
             <Alert
               type="info"
@@ -1058,7 +1123,7 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
             />
           )}
 
-          <Row gutter={16} style={{ marginBottom: 16 }}>
+          <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
             <Col xs={24} sm={8}>
               <Card size="small">
                 <Statistic

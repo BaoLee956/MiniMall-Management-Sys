@@ -212,6 +212,7 @@ export default function UsersTab({ onUnauthorized }) {
         columns={columns}
         dataSource={users}
         loading={loading}
+        scroll={{ x: 'max-content' }}
         pagination={{ pageSize: 8 }}
         bordered
       />

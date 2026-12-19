@@ -365,7 +365,7 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
         />
       )}
 
-      <Row gutter={16} style={{ marginBottom: 16 }}>
+      <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={8}>
           <Card size="small">
             <Statistic title="Tổng tồn khả dụng" value={stockData.totalStock || 0} />
@@ -430,6 +430,7 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
           columns={lowStockColumns}
           dataSource={lowStockItems}
           loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 6 }}
           bordered
         />
@@ -445,6 +446,7 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
           columns={fefoColumns}
           dataSource={fefoBatches}
           loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 6 }}
           bordered
           onRow={(record) => {
@@ -464,6 +466,7 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
           columns={stockColumns}
           dataSource={stockData.batches || []}
           loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 8 }}
           bordered
         />
@@ -487,6 +490,7 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
           columns={restockColumns}
           dataSource={restockRequests}
           loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 6 }}
           bordered
         />
@@ -498,6 +502,7 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
           columns={logColumns}
           dataSource={logs}
           loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 6 }}
           bordered
         />

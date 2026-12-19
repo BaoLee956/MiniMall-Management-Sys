@@ -37,8 +37,18 @@ export default function LoginScreen({ onLoginSuccess }) {
   return (
     <>
       {contextHolder}
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: '#f0f2f5' }}>
-        <Card style={{ width: 400, boxShadow: '0 4px 24px rgba(0,0,0,0.1)', borderRadius: 12 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          minHeight: '100vh',
+          padding: 16,
+          background: '#f0f2f5',
+          boxSizing: 'border-box',
+        }}
+      >
+        <Card style={{ width: '100%', maxWidth: 400, boxShadow: '0 4px 24px rgba(0,0,0,0.1)', borderRadius: 12 }}>
           <div style={{ textAlign: 'center', marginBottom: 24 }}>
             <Title level={3} style={{ margin: 0 }}>Đăng nhập hệ thống</Title>
             <p style={{ color: '#888', marginTop: 4 }}>MiniMall POS</p>

@@ -1,11 +1,12 @@
 import Product from '../models/product.model.js';
 import Category from '../models/category.model.js';
+import Inventory from '../models/inventory.model.js';
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const getAllProducts = async (req, res) => {
   try {
-    const { categoryId, search, includeInactive } = req.query;
+    const { categoryId, search, includeInactive, includeStock } = req.query;
 
     const filter = {};
 
@@ -29,10 +30,45 @@ export const getAllProducts = async (req, res) => {
       .populate('categoryId', 'name description')
       .sort({ createdAt: -1 });
 
+    let responseData = products;
+
+    if (includeStock === 'true' && products.length > 0) {
+      const productIds = products.map((p) => p._id);
+      const now = new Date();
+
+      const stockAgg = await Inventory.aggregate([
+        {
+          $match: {
+            productId: { $in: productIds },
+            quantity: { $gt: 0 },
+            $or: [{ expirationDate: null }, { expirationDate: { $gt: now } }],
+          },
+        },
+        {
+          $group: {
+            _id: '$productId',
+            totalStock: { $sum: '$quantity' },
+          },
+        },
+      ]);
+
+      const stockMap = new Map(
+        stockAgg.map((entry) => [entry._id.toString(), entry.totalStock])
+      );
+
+      responseData = products.map((p) => {
+        const obj = p.toObject();
+        obj.stock = stockMap.get(p._id.toString()) || 0;
+        return obj;
+      });
+    } else if (includeStock === 'true') {
+      responseData = [];
+    }
+
     return res.status(200).json({
       success: true,
       message: 'Lấy danh sách sản phẩm thành công',
-      data: products,
+      data: responseData,
     });
   } catch (error) {
     return res.status(500).json({

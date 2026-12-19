@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useReactToPrint } from 'react-to-print';
-import { Radio } from 'antd';
+import { Radio, message } from 'antd';
 
 const API_BASE = 'http://127.0.0.1:5000/api';
 const CART_STORAGE_KEY = 'minipos_cart';
@@ -118,6 +118,7 @@ export default function PosScreen({ onUnauthorized }) {
   const [submitting, setSubmitting] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const componentRef = useRef(null);
+  const [messageApi, contextHolder] = message.useMessage();
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('token');
@@ -161,41 +162,69 @@ export default function PosScreen({ onUnauthorized }) {
     } catch {}
   }, [cart, cartHydrated]);
 
-  useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const response = await fetch(`${API_BASE}/products`, {
-          headers: getAuthHeaders(),
-        });
-        if (response.status === 401) {
-          if (onUnauthorized) onUnauthorized();
-          return;
-        }
-        const result = await response.json();
-        if (result.success) {
-          setProducts(result.data);
-        }
-      } catch (error) {
-        console.error('Lỗi khi tải sản phẩm:', error);
+  const fetchProducts = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_BASE}/products?includeStock=true`, {
+        headers: getAuthHeaders(),
+      });
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
       }
-    };
-    fetchProducts();
+      const result = await response.json();
+      if (result.success) {
+        setProducts(result.data);
+      }
+    } catch (error) {
+      console.error('Lỗi khi tải sản phẩm:', error);
+    }
   }, [onUnauthorized]);
 
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
+
   const handleAddToCart = (product) => {
+    const stock = Number(product.stock ?? 0);
+    if (stock <= 0) {
+      messageApi.warning('Sản phẩm đã hết hàng');
+      return;
+    }
+
+    const existingItem = cart.find((item) => item._id === product._id);
+    if (existingItem && existingItem.quantity >= stock) {
+      messageApi.warning(`Chỉ còn ${stock}`);
+      return;
+    }
+
     setCart((prevCart) => {
-      const existingItem = prevCart.find((item) => item._id === product._id);
-      if (existingItem) {
+      const current = prevCart.find((item) => item._id === product._id);
+      if (current) {
+        if (current.quantity >= stock) {
+          return prevCart;
+        }
         return prevCart.map((item) =>
-          item._id === product._id ? { ...item, quantity: item.quantity + 1 } : item
+          item._id === product._id
+            ? { ...item, quantity: item.quantity + 1, stock }
+            : item
         );
       }
-      return [...prevCart, { ...product, quantity: 1 }];
+      return [...prevCart, { ...product, stock, quantity: 1 }];
     });
     setIdempotencyKey('');
   };
 
   const handleUpdateQuantity = (productId, amount) => {
+    if (amount > 0) {
+      const cartItem = cart.find((item) => item._id === productId);
+      const productInList = products.find((p) => p._id === productId);
+      const availableStock = Number(productInList?.stock ?? cartItem?.stock ?? 0);
+      if (cartItem && cartItem.quantity + amount > availableStock) {
+        messageApi.warning(`Chỉ còn ${availableStock}`);
+        return;
+      }
+    }
+
     setCart((prevCart) => {
       return prevCart
         .map((item) => {
@@ -277,6 +306,7 @@ export default function PosScreen({ onUnauthorized }) {
         setCart([]);
         setIdempotencyKey('');
         sessionStorage.removeItem(CART_STORAGE_KEY);
+        fetchProducts();
         alert('Thanh toán thành công');
       } else {
         alert(`Lỗi thanh toán: ${result.message}`);
@@ -291,40 +321,60 @@ export default function PosScreen({ onUnauthorized }) {
 
   return (
     <div style={{ display: 'flex', height: '100vh', fontFamily: 'sans-serif' }}>
+      {contextHolder}
       <div style={{ flex: 6, padding: '20px', backgroundColor: '#f0f2f5', overflowY: 'auto' }}>
         <h2>Màn hình Thu ngân (POS)</h2>
         <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap' }}>
           {products.length === 0 ? <p>Đang tải dữ liệu sản phẩm...</p> : null}
-          {products.map((product) => (
-            <div
-              key={product._id}
-              onClick={() => handleAddToCart(product)}
-              style={{
-                backgroundColor: 'white',
-                padding: '15px',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                textAlign: 'center',
-                width: '150px',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-              }}
-            >
-              <img
-                src={
-                  product.imageUrl ||
-                  `https://placehold.co/100x100?text=${encodeURIComponent(
-                    product.name.substring(0, 3)
-                  )}`
-                }
-                alt={product.name}
-                style={{ width: '100px', height: '100px', objectFit: 'cover' }}
-              />
-              <h4 style={{ margin: '10px 0 5px', fontSize: '14px' }}>{product.name}</h4>
-              <p style={{ margin: 0, color: '#ff4d4f', fontWeight: 'bold' }}>
-                {product.retailPrice.toLocaleString('vi-VN')} đ
-              </p>
-            </div>
-          ))}
+          {products.map((product) => {
+            const stock = Number(product.stock ?? 0);
+            const isOutOfStock = stock <= 0;
+            return (
+              <div
+                key={product._id}
+                onClick={() => {
+                  if (!isOutOfStock) {
+                    handleAddToCart(product);
+                  }
+                }}
+                style={{
+                  backgroundColor: 'white',
+                  padding: '15px',
+                  borderRadius: '8px',
+                  cursor: isOutOfStock ? 'not-allowed' : 'pointer',
+                  textAlign: 'center',
+                  width: '150px',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+                  opacity: isOutOfStock ? 0.5 : 1,
+                }}
+              >
+                <img
+                  src={
+                    product.imageUrl ||
+                    `https://placehold.co/100x100?text=${encodeURIComponent(
+                      product.name.substring(0, 3)
+                    )}`
+                  }
+                  alt={product.name}
+                  style={{ width: '100px', height: '100px', objectFit: 'cover' }}
+                />
+                <h4 style={{ margin: '10px 0 5px', fontSize: '14px' }}>{product.name}</h4>
+                <p style={{ margin: '0 0 4px', color: '#ff4d4f', fontWeight: 'bold' }}>
+                  {product.retailPrice.toLocaleString('vi-VN')} đ
+                </p>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    color: isOutOfStock ? '#cf1322' : '#52c41a',
+                  }}
+                >
+                  {isOutOfStock ? 'Hết hàng' : `Tồn: ${stock}`}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </div>
 

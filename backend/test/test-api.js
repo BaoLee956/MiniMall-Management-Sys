@@ -86,11 +86,32 @@ const runTests = async () => {
     console.log('>>> Bước 4: Gửi yêu cầu GET kiểm tra danh sách sản phẩm...');
     const getProductsRes = await fetch(`${BASE_URL}/products`, { headers });
     const allProductsData = await getProductsRes.json();
+    const createdProdWithoutStock = allProductsData.data.find((p) => p._id === createdProductId);
 
-    if (getProductsRes.status === 200 && allProductsData.data.some((p) => p._id === createdProductId)) {
-      console.log('Kết quả: [ĐẠT] Tìm thấy sản phẩm vừa tạo và populate danh mục (Mã phản hồi: 200)');
+    if (
+      getProductsRes.status === 200 &&
+      createdProdWithoutStock &&
+      createdProdWithoutStock.stock === undefined
+    ) {
+      console.log('Kết quả: [ĐẠT] Tìm thấy sản phẩm vừa tạo (không có field stock khi không truyền includeStock)');
     } else {
-      console.log('Kết quả: [THẤT BẠI] Không tìm thấy sản phẩm vừa tạo');
+      console.log('Kết quả: [THẤT BẠI] Lỗi kiểm tra sản phẩm mặc định');
+      return;
+    }
+
+    console.log('>>> Bước 5: Kiểm tra GET /products?includeStock=true...');
+    const getStockProductsRes = await fetch(`${BASE_URL}/products?includeStock=true`, { headers });
+    const stockProductsData = await getStockProductsRes.json();
+    const createdProdWithStock = stockProductsData.data.find((p) => p._id === createdProductId);
+
+    if (
+      getStockProductsRes.status === 200 &&
+      createdProdWithStock &&
+      typeof createdProdWithStock.stock === 'number'
+    ) {
+      console.log(`Kết quả: [ĐẠT] Đã trả thêm trường stock=${createdProdWithStock.stock} (HTTP 200)`);
+    } else {
+      console.log('Kết quả: [THẤT BẠI] Không trả về trường stock hợp lệ');
       return;
     }
 

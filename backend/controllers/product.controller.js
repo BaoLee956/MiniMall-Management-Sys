@@ -1,6 +1,7 @@
 import Product from '../models/product.model.js';
 import Category from '../models/category.model.js';
 import Inventory from '../models/inventory.model.js';
+import { generateUniqueEan13 } from '../utils/barcode.js';
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -87,10 +88,11 @@ export const createProduct = async (req, res) => {
   try {
     const { barcode, name, retailPrice, categoryId, imageUrl } = req.body;
 
+    const hasBarcode = typeof barcode === 'string' && barcode.trim() !== '';
+
     if (
-      typeof barcode !== 'string' ||
+      (barcode !== undefined && barcode !== null && typeof barcode !== 'string') ||
       typeof name !== 'string' ||
-      !barcode.trim() ||
       !name.trim() ||
       retailPrice === undefined ||
       typeof categoryId !== 'string' ||
@@ -98,7 +100,7 @@ export const createProduct = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Mã vạch, tên sản phẩm, giá bán lẻ và danh mục là bắt buộc',
+        message: 'Tên sản phẩm, giá bán lẻ và danh mục là bắt buộc',
         data: null,
       });
     }
@@ -121,8 +123,10 @@ export const createProduct = async (req, res) => {
       });
     }
 
+    const finalBarcode = hasBarcode ? barcode.trim() : await generateUniqueEan13(Product);
+
     const product = await Product.create({
-      barcode: barcode.trim(),
+      barcode: finalBarcode,
       name: name.trim(),
       retailPrice: parsedPrice,
       categoryId: categoryId.trim(),

@@ -139,6 +139,52 @@ const runTests = async () => {
       return;
     }
 
+    console.log('>>> Bước 7: Tạo sản phẩm KHÔNG gửi barcode, kỳ vọng server tự sinh EAN-13 hợp lệ...');
+    const autoCreateRes = await fetch(`${BASE_URL}/products`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: `Sản phẩm tự sinh mã ${Date.now()}`,
+        retailPrice: 5000,
+        categoryId: createdCategoryId,
+      }),
+    });
+    const autoCreateData = await autoCreateRes.json();
+    const autoBarcode = autoCreateData.data?.barcode;
+    const calcCheck = (base12) => {
+      let sum = 0;
+      for (let i = 0; i < 12; i += 1) sum += Number(base12[i]) * (i % 2 === 0 ? 1 : 3);
+      return (10 - (sum % 10)) % 10;
+    };
+
+    if (
+      autoCreateRes.status === 201 &&
+      /^\d{13}$/.test(autoBarcode || '') &&
+      calcCheck(autoBarcode.slice(0, 12)) === Number(autoBarcode[12])
+    ) {
+      console.log(`Kết quả: [ĐẠT] Server tự sinh mã vạch EAN-13 hợp lệ: ${autoBarcode}`);
+    } else {
+      console.log('Kết quả: [THẤT BẠI] Không sinh được mã vạch EAN-13 hợp lệ', autoCreateData);
+      return;
+    }
+
+    const autoCreateRes2 = await fetch(`${BASE_URL}/products`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: `Sản phẩm tự sinh mã thứ hai ${Date.now()}`,
+        retailPrice: 6000,
+        categoryId: createdCategoryId,
+      }),
+    });
+    const autoBarcode2 = (await autoCreateRes2.json()).data?.barcode;
+    if (autoCreateRes2.status === 201 && autoBarcode2 && autoBarcode2 !== autoBarcode) {
+      console.log(`Kết quả: [ĐẠT] Mã vạch tự sinh luôn khác nhau (${autoBarcode} và ${autoBarcode2})`);
+    } else {
+      console.log('Kết quả: [THẤT BẠI] Mã vạch tự sinh bị trùng hoặc tạo lỗi');
+      return;
+    }
+
     console.log('\n====================================================');
     console.log('   HOÀN THÀNH TẤT CẢ CÁC BƯỚC KIỂM THỬ VỚI KẾT QUẢ ĐẠT!');
     console.log('====================================================');

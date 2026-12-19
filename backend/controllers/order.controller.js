@@ -8,7 +8,7 @@ const ALLOWED_PAYMENT_METHODS = ['CASH', 'BANKING', 'MOMO'];
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 export const createOrder = async (req, res) => {
-  const { paymentMethod, items, idempotencyKey, paymentRef } = req.body;
+  const { paymentMethod, items, idempotencyKey, paymentRef, amountReceived } = req.body;
   const cashierId = req.user?.id;
 
   if (!cashierId) {
@@ -42,6 +42,19 @@ export const createOrder = async (req, res) => {
 
   const cleanPaymentRef =
     typeof paymentRef === 'string' && paymentRef.trim() ? paymentRef.trim() : '';
+
+  const hasAmountReceived = amountReceived !== undefined && amountReceived !== null && amountReceived !== '';
+  let parsedAmountReceived = null;
+  if (hasAmountReceived) {
+    parsedAmountReceived = Number(amountReceived);
+    if (!Number.isFinite(parsedAmountReceived) || parsedAmountReceived < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Số tiền khách đưa không hợp lệ',
+        data: null,
+      });
+    }
+  }
 
   if (cleanIdempotencyKey) {
     const existingOrder = await Order.findOne({ idempotencyKey: cleanIdempotencyKey }).populate(
@@ -159,12 +172,25 @@ export const createOrder = async (req, res) => {
         }
       }
 
+      let computedChangeAmount = null;
+      if (paymentMethod === 'CASH' && parsedAmountReceived !== null) {
+        if (parsedAmountReceived < totalAmount) {
+          throw new Error(
+            `Số tiền khách đưa (${parsedAmountReceived.toLocaleString('vi-VN')} đ) nhỏ hơn tổng tiền thanh toán (${totalAmount.toLocaleString('vi-VN')} đ)`
+          );
+        }
+        computedChangeAmount = parsedAmountReceived - totalAmount;
+      }
+
       const orderPayload = {
         totalAmount,
         paymentMethod,
         cashierId,
         status: 'COMPLETED',
         paymentRef: cleanPaymentRef,
+        ...(parsedAmountReceived !== null && paymentMethod === 'CASH'
+          ? { amountReceived: parsedAmountReceived, changeAmount: computedChangeAmount }
+          : {}),
       };
       if (cleanIdempotencyKey) {
         orderPayload.idempotencyKey = cleanIdempotencyKey;

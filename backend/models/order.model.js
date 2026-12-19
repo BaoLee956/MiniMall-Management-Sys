@@ -20,6 +20,16 @@ const orderSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    amountReceived: {
+      type: Number,
+      default: null,
+      min: [0, 'Số tiền khách đưa không được âm'],
+    },
+    changeAmount: {
+      type: Number,
+      default: null,
+      min: [0, 'Tiền thối không được âm'],
+    },
     status: {
       type: String,
       enum: {

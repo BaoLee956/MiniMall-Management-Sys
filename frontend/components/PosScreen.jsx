@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useReactToPrint } from 'react-to-print';
-import { Radio, Modal, message } from 'antd';
+import { Radio, Modal, InputNumber, Button, message } from 'antd';
 
 const API_BASE = 'http://127.0.0.1:5000/api';
 const CART_STORAGE_KEY = 'minipos_cart';
@@ -25,6 +25,8 @@ const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
   const cashierName = orderData ? orderData.cashierName : '';
   const paymentRef = orderData ? orderData.paymentRef : '';
   const paymentMethod = orderData ? orderData.paymentMethod : '';
+  const amountReceived = orderData ? orderData.amountReceived : null;
+  const changeAmount = orderData ? orderData.changeAmount : null;
 
   return (
     <div
@@ -104,12 +106,40 @@ const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
           justifyContent: 'space-between',
           fontSize: '15px',
           fontWeight: 'bold',
-          margin: '10px 0',
+          margin: '10px 0 6px',
         }}
       >
         <span>Tổng tiền:</span>
         <span>{Number(totalAmount || 0).toLocaleString('vi-VN')} đ</span>
       </div>
+
+      {amountReceived !== null && amountReceived !== undefined && (
+        <>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: '12px',
+              marginBottom: '4px',
+            }}
+          >
+            <span>Khách đưa:</span>
+            <span>{Number(amountReceived).toLocaleString('vi-VN')} đ</span>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: '12px',
+              fontWeight: 'bold',
+              marginBottom: '6px',
+            }}
+          >
+            <span>Tiền thối:</span>
+            <span>{Number(changeAmount || 0).toLocaleString('vi-VN')} đ</span>
+          </div>
+        </>
+      )}
 
       <div style={{ borderBottom: '1px dashed #000', margin: '8px 0' }}></div>
 
@@ -133,6 +163,7 @@ export default function PosScreen({ onUnauthorized }) {
   const [submitting, setSubmitting] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [confirmPaymentOpen, setConfirmPaymentOpen] = useState(false);
+  const [amountReceived, setAmountReceived] = useState(null);
   const componentRef = useRef(null);
   const [messageApi, contextHolder] = message.useMessage();
 
@@ -261,6 +292,14 @@ export default function PosScreen({ onUnauthorized }) {
 
   const totalAmount = cart.reduce((sum, item) => sum + item.retailPrice * item.quantity, 0);
   const paymentRef = idempotencyKey ? `MINIPOS${idempotencyKey.slice(0, 6)}` : '';
+  const numericAmountReceived = Number(amountReceived ?? 0);
+  const hasEnteredCash = amountReceived !== null && amountReceived !== '';
+  const isCashInsufficient =
+    paymentMethod === 'CASH' && (!hasEnteredCash || numericAmountReceived < totalAmount);
+  const changeAmount =
+    paymentMethod === 'CASH' && hasEnteredCash && numericAmountReceived >= totalAmount
+      ? numericAmountReceived - totalAmount
+      : 0;
 
   const submitOrder = async () => {
     if (submitting) return;
@@ -279,6 +318,9 @@ export default function PosScreen({ onUnauthorized }) {
       paymentMethod,
       idempotencyKey: activeKey,
       ...(activePaymentRef ? { paymentRef: activePaymentRef } : {}),
+      ...(paymentMethod === 'CASH' && hasEnteredCash
+        ? { amountReceived: numericAmountReceived }
+        : {}),
       items: cart.map((item) => ({
         productId: item._id,
         quantity: item.quantity,
@@ -313,6 +355,8 @@ export default function PosScreen({ onUnauthorized }) {
             : new Date().toLocaleString('vi-VN'),
           paymentMethod: serverOrder?.paymentMethod || paymentMethod,
           paymentRef: serverOrder?.paymentRef || activePaymentRef,
+          amountReceived: serverOrder?.amountReceived ?? null,
+          changeAmount: serverOrder?.changeAmount ?? null,
           items:
             serverDetails.length > 0
               ? serverDetails.map((d) => ({
@@ -330,6 +374,7 @@ export default function PosScreen({ onUnauthorized }) {
         });
         setCart([]);
         setIdempotencyKey('');
+        setAmountReceived(null);
         setConfirmPaymentOpen(false);
         sessionStorage.removeItem(CART_STORAGE_KEY);
         fetchProducts();
@@ -349,6 +394,10 @@ export default function PosScreen({ onUnauthorized }) {
     if (submitting) return;
     if (cart.length === 0) {
       messageApi.warning('Giỏ hàng đang trống!');
+      return;
+    }
+    if (paymentMethod === 'CASH' && isCashInsufficient) {
+      messageApi.warning('Vui lòng nhập đủ số tiền khách đưa!');
       return;
     }
     if (paymentMethod === 'BANKING' || paymentMethod === 'MOMO') {
@@ -531,6 +580,56 @@ export default function PosScreen({ onUnauthorized }) {
             </Radio.Group>
           </div>
 
+          {paymentMethod === 'CASH' && (
+            <div
+              style={{
+                marginBottom: '15px',
+                padding: '10px',
+                backgroundColor: '#fafafa',
+                borderRadius: '8px',
+                border: '1px solid #eee',
+              }}
+            >
+              <div style={{ fontWeight: 'bold', marginBottom: '6px', fontSize: '13px' }}>
+                Khách đưa:
+              </div>
+              <InputNumber
+                style={{ width: '100%', marginBottom: '8px' }}
+                min={0}
+                value={amountReceived}
+                onChange={(val) => setAmountReceived(val)}
+                placeholder="Nhập số tiền khách đưa (VNĐ)"
+                formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                parser={(value) => value.replace(/\$\s?|(,*)/g, '')}
+              />
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                <Button size="small" onClick={() => setAmountReceived(totalAmount)}>
+                  Đủ tiền
+                </Button>
+                {[50000, 100000, 200000, 500000].map((val) => (
+                  <Button key={val} size="small" onClick={() => setAmountReceived(val)}>
+                    {val.toLocaleString('vi-VN')}
+                  </Button>
+                ))}
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '14px',
+                  fontWeight: 'bold',
+                }}
+              >
+                <span>Tiền thối:</span>
+                <span style={{ color: hasEnteredCash && numericAmountReceived < totalAmount ? '#cf1322' : '#1890ff' }}>
+                  {hasEnteredCash && numericAmountReceived < totalAmount
+                    ? `Thiếu ${(totalAmount - numericAmountReceived).toLocaleString('vi-VN')} đ`
+                    : `${changeAmount.toLocaleString('vi-VN')} đ`}
+                </span>
+              </div>
+            </div>
+          )}
+
           {paymentMethod === 'BANKING' && (
             <div
               style={{
@@ -596,17 +695,21 @@ export default function PosScreen({ onUnauthorized }) {
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
               onClick={handleCheckout}
-              disabled={submitting}
+              disabled={submitting || cart.length === 0 || isCashInsufficient}
               style={{
                 flex: 1,
                 padding: '14px',
-                backgroundColor: submitting ? '#95de64' : '#52c41a',
+                backgroundColor:
+                  submitting || cart.length === 0 || isCashInsufficient ? '#b7eb8f' : '#52c41a',
                 color: 'white',
                 border: 'none',
                 borderRadius: '5px',
                 fontSize: '16px',
                 fontWeight: 'bold',
-                cursor: submitting ? 'wait' : 'pointer',
+                cursor:
+                  submitting || cart.length === 0 || isCashInsufficient
+                    ? 'not-allowed'
+                    : 'pointer',
               }}
             >
               {submitting ? 'Đang xử lý...' : 'Thanh Toán'}

@@ -113,6 +113,48 @@ const runOrderTests = async () => {
     }
     console.log('Kết quả: ✔ [ĐẠT] Đã chặn phương thức CARD/TRANSFER không còn hỗ trợ (HTTP 400)');
 
+    const cashLowRes = await fetch(`${BASE_URL}/orders`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        paymentMethod: 'CASH',
+        amountReceived: 1,
+        items: [{ productId, quantity: 1 }],
+      }),
+    });
+    if (cashLowRes.status !== 400 && targetProduct.retailPrice > 1) {
+      console.log(`Kết quả: ✖ [THẤT BẠI] Không chặn khách đưa thiếu tiền (HTTP ${cashLowRes.status})`);
+      return;
+    }
+
+    const paidAmount = Math.max(targetProduct.retailPrice + 15000, 100000);
+    const cashOrderRes = await fetch(`${BASE_URL}/orders`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        paymentMethod: 'CASH',
+        amountReceived: paidAmount,
+        items: [{ productId, quantity: 1 }],
+      }),
+    });
+    const cashOrderData = await cashOrderRes.json();
+    const expectedChange = paidAmount - targetProduct.retailPrice;
+    if (
+      cashOrderRes.status === 201 &&
+      cashOrderData.data.order.amountReceived === paidAmount &&
+      cashOrderData.data.order.changeAmount === expectedChange
+    ) {
+      console.log(`Kết quả: ✔ [ĐẠT] Tính tiền thối chính xác (${expectedChange} VNĐ)`);
+      await fetch(`${BASE_URL}/orders/${cashOrderData.data.order._id}/cancel`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ cancelReason: 'Hoàn tác sau kiểm thử tiền mặt' }),
+      });
+    } else {
+      console.log('Kết quả: ✖ [THẤT BẠI] Lỗi lưu amountReceived/changeAmount', cashOrderData);
+      return;
+    }
+
     console.log('>>> Bước 5: Gửi lại cùng idempotencyKey để kiểm tra chống bấm đúp...');
     const duplicateRes = await fetch(`${BASE_URL}/orders`, {
       method: 'POST',

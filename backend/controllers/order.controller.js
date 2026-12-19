@@ -4,11 +4,11 @@ import OrderDetail from '../models/orderDetail.model.js';
 import Inventory from '../models/inventory.model.js';
 import Product from '../models/product.model.js';
 
-const ALLOWED_PAYMENT_METHODS = ['CASH', 'CARD', 'TRANSFER', 'BANKING', 'MOMO'];
+const ALLOWED_PAYMENT_METHODS = ['CASH', 'BANKING', 'MOMO'];
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 export const createOrder = async (req, res) => {
-  const { paymentMethod, items, idempotencyKey } = req.body;
+  const { paymentMethod, items, idempotencyKey, paymentRef } = req.body;
   const cashierId = req.user?.id;
 
   if (!cashierId) {
@@ -39,6 +39,9 @@ export const createOrder = async (req, res) => {
     typeof idempotencyKey === 'string' && idempotencyKey.trim()
       ? idempotencyKey.trim()
       : null;
+
+  const cleanPaymentRef =
+    typeof paymentRef === 'string' && paymentRef.trim() ? paymentRef.trim() : '';
 
   if (cleanIdempotencyKey) {
     const existingOrder = await Order.findOne({ idempotencyKey: cleanIdempotencyKey }).populate(
@@ -161,6 +164,7 @@ export const createOrder = async (req, res) => {
         paymentMethod,
         cashierId,
         status: 'COMPLETED',
+        paymentRef: cleanPaymentRef,
       };
       if (cleanIdempotencyKey) {
         orderPayload.idempotencyKey = cleanIdempotencyKey;

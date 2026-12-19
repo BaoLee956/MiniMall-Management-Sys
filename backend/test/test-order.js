@@ -79,11 +79,13 @@ const runOrderTests = async () => {
 
     const expectedStockAfterImport = initialStock + 10;
 
-    console.log('>>> Bước 4: Tạo hóa đơn mua 3 sản phẩm kèm idempotencyKey...');
+    console.log('>>> Bước 4: Tạo hóa đơn mua 3 sản phẩm kèm idempotencyKey và paymentRef...');
     const idempotencyKey = `test-idem-${Date.now()}`;
+    const paymentRef = `MINIPOS${idempotencyKey.slice(0, 6)}`;
     const orderPayload = {
-      paymentMethod: 'CASH',
+      paymentMethod: 'BANKING',
       idempotencyKey,
+      paymentRef,
       items: [{ productId, quantity: 3 }],
     };
 
@@ -93,12 +95,23 @@ const runOrderTests = async () => {
       body: JSON.stringify(orderPayload),
     });
     const orderData = await orderRes.json();
-    if (orderRes.status !== 201 || !orderData.success) {
-      console.log('Kết quả: ✖ [THẤT BẠI] Tạo đơn thất bại', orderData);
+    if (orderRes.status !== 201 || !orderData.success || orderData.data.order.paymentRef !== paymentRef) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Tạo đơn thất bại hoặc thiếu paymentRef', orderData);
       return;
     }
     const createdOrderId = orderData.data.order._id;
-    console.log(`Kết quả: ✔ [ĐẠT] Tạo đơn thành công (${createdOrderId}), allocations:`, JSON.stringify(orderData.data.details[0].allocations));
+    console.log(`Kết quả: ✔ [ĐẠT] Tạo đơn thành công (${createdOrderId}), paymentRef=${orderData.data.order.paymentRef}`);
+
+    const legacyMethodRes = await fetch(`${BASE_URL}/orders`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ paymentMethod: 'CARD', items: [{ productId, quantity: 1 }] }),
+    });
+    if (legacyMethodRes.status !== 400) {
+      console.log(`Kết quả: ✖ [THẤT BẠI] Không chặn phương thức CARD (HTTP ${legacyMethodRes.status})`);
+      return;
+    }
+    console.log('Kết quả: ✔ [ĐẠT] Đã chặn phương thức CARD/TRANSFER không còn hỗ trợ (HTTP 400)');
 
     console.log('>>> Bước 5: Gửi lại cùng idempotencyKey để kiểm tra chống bấm đúp...');
     const duplicateRes = await fetch(`${BASE_URL}/orders`, {

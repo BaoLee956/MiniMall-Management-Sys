@@ -2,10 +2,13 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useReactToPrint } from 'react-to-print';
-import { Radio, message } from 'antd';
+import { Radio, Modal, message } from 'antd';
 
 const API_BASE = 'http://127.0.0.1:5000/api';
 const CART_STORAGE_KEY = 'minipos_cart';
+const VIETQR_BANK = process.env.NEXT_PUBLIC_VIETQR_BANK || '';
+const VIETQR_ACCOUNT = process.env.NEXT_PUBLIC_VIETQR_ACCOUNT || '';
+const VIETQR_NAME = process.env.NEXT_PUBLIC_VIETQR_NAME || '';
 
 const generateIdempotencyKey = () => {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -20,6 +23,8 @@ const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
   const date = orderData ? orderData.date : '';
   const orderId = orderData ? orderData.orderId : '';
   const cashierName = orderData ? orderData.cashierName : '';
+  const paymentRef = orderData ? orderData.paymentRef : '';
+  const paymentMethod = orderData ? orderData.paymentMethod : '';
 
   return (
     <div
@@ -47,6 +52,16 @@ const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
         {cashierName && (
           <p style={{ margin: '0 0 2px', fontSize: '11px' }}>
             Thu ngân: {cashierName}
+          </p>
+        )}
+        {paymentMethod && (
+          <p style={{ margin: '0 0 2px', fontSize: '11px' }}>
+            Thanh toán: {paymentMethod}
+          </p>
+        )}
+        {paymentRef && (
+          <p style={{ margin: '0 0 2px', fontSize: '11px' }}>
+            Mã tham chiếu: {paymentRef}
           </p>
         )}
         <p style={{ margin: 0, fontSize: '11px' }}>
@@ -117,6 +132,7 @@ export default function PosScreen({ onUnauthorized }) {
   const [lastOrderData, setLastOrderData] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState('');
+  const [confirmPaymentOpen, setConfirmPaymentOpen] = useState(false);
   const componentRef = useRef(null);
   const [messageApi, contextHolder] = message.useMessage();
 
@@ -160,7 +176,12 @@ export default function PosScreen({ onUnauthorized }) {
     try {
       sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
     } catch {}
-  }, [cart, cartHydrated]);
+    if (cart.length > 0 && !idempotencyKey) {
+      setIdempotencyKey(generateIdempotencyKey());
+    } else if (cart.length === 0 && idempotencyKey) {
+      setIdempotencyKey('');
+    }
+  }, [cart, cartHydrated, idempotencyKey]);
 
   const fetchProducts = useCallback(async () => {
     try {
@@ -211,7 +232,7 @@ export default function PosScreen({ onUnauthorized }) {
       }
       return [...prevCart, { ...product, stock, quantity: 1 }];
     });
-    setIdempotencyKey('');
+    setIdempotencyKey(generateIdempotencyKey());
   };
 
   const handleUpdateQuantity = (productId, amount) => {
@@ -235,26 +256,29 @@ export default function PosScreen({ onUnauthorized }) {
         })
         .filter((item) => item.quantity > 0);
     });
-    setIdempotencyKey('');
+    setIdempotencyKey(generateIdempotencyKey());
   };
 
   const totalAmount = cart.reduce((sum, item) => sum + item.retailPrice * item.quantity, 0);
+  const paymentRef = idempotencyKey ? `MINIPOS${idempotencyKey.slice(0, 6)}` : '';
 
-  const handleCheckout = async () => {
+  const submitOrder = async () => {
     if (submitting) return;
     if (cart.length === 0) {
-      alert('Giỏ hàng đang trống!');
+      messageApi.warning('Giỏ hàng đang trống!');
       return;
     }
 
     const activeKey = idempotencyKey || generateIdempotencyKey();
-    if (!idempotencyKey) {
-      setIdempotencyKey(activeKey);
-    }
+    const activePaymentRef =
+      paymentMethod === 'BANKING' || paymentMethod === 'MOMO'
+        ? `MINIPOS${activeKey.slice(0, 6)}`
+        : '';
 
     const orderPayload = {
       paymentMethod,
       idempotencyKey: activeKey,
+      ...(activePaymentRef ? { paymentRef: activePaymentRef } : {}),
       items: cart.map((item) => ({
         productId: item._id,
         quantity: item.quantity,
@@ -288,6 +312,7 @@ export default function PosScreen({ onUnauthorized }) {
             ? new Date(serverOrder.createdAt).toLocaleString('vi-VN')
             : new Date().toLocaleString('vi-VN'),
           paymentMethod: serverOrder?.paymentMethod || paymentMethod,
+          paymentRef: serverOrder?.paymentRef || activePaymentRef,
           items:
             serverDetails.length > 0
               ? serverDetails.map((d) => ({
@@ -305,18 +330,32 @@ export default function PosScreen({ onUnauthorized }) {
         });
         setCart([]);
         setIdempotencyKey('');
+        setConfirmPaymentOpen(false);
         sessionStorage.removeItem(CART_STORAGE_KEY);
         fetchProducts();
-        alert('Thanh toán thành công');
+        messageApi.success('Thanh toán thành công');
       } else {
-        alert(`Lỗi thanh toán: ${result.message}`);
+        messageApi.error(`Lỗi thanh toán: ${result.message}`);
       }
     } catch (error) {
       console.error('Lỗi kết nối máy chủ:', error);
-      alert('Lỗi kết nối máy chủ!');
+      messageApi.error('Lỗi kết nối máy chủ!');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleCheckout = () => {
+    if (submitting) return;
+    if (cart.length === 0) {
+      messageApi.warning('Giỏ hàng đang trống!');
+      return;
+    }
+    if (paymentMethod === 'BANKING' || paymentMethod === 'MOMO') {
+      setConfirmPaymentOpen(true);
+      return;
+    }
+    submitOrder();
   };
 
   return (
@@ -488,7 +527,7 @@ export default function PosScreen({ onUnauthorized }) {
             >
               <Radio value="CASH">Tiền mặt</Radio>
               <Radio value="BANKING">Ngân hàng</Radio>
-              <Radio value="MOMO">Ví Momo</Radio>
+              <Radio value="MOMO">Ví Momo (mô phỏng)</Radio>
             </Radio.Group>
           </div>
 
@@ -506,11 +545,26 @@ export default function PosScreen({ onUnauthorized }) {
               <p style={{ margin: '0 0 8px', fontSize: '13px', fontWeight: 'bold' }}>
                 Quét mã VietQR để thanh toán:
               </p>
-              <img
-                src={`https://img.vietqr.io/image/970436-123456789-compact2.png?amount=${totalAmount}&addInfo=ThanhToanDonHang`}
-                alt="VietQR"
-                style={{ width: '180px', height: 'auto', maxHeight: '180px', objectFit: 'contain' }}
-              />
+              {VIETQR_BANK && VIETQR_ACCOUNT ? (
+                <>
+                  <img
+                    src={`https://img.vietqr.io/image/${VIETQR_BANK}-${VIETQR_ACCOUNT}-compact2.png?amount=${totalAmount}&addInfo=${encodeURIComponent(
+                      paymentRef
+                    )}&accountName=${encodeURIComponent(VIETQR_NAME)}`}
+                    alt="VietQR"
+                    style={{ width: '180px', height: 'auto', maxHeight: '180px', objectFit: 'contain' }}
+                  />
+                  {paymentRef && (
+                    <p style={{ margin: '6px 0 0', fontSize: '12px', fontWeight: 'bold' }}>
+                      Nội dung CK: {paymentRef}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <div style={{ padding: '12px', color: '#cf1322', fontSize: '12px' }}>
+                  Chưa cấu hình biến môi trường VietQR (NEXT_PUBLIC_VIETQR_BANK, NEXT_PUBLIC_VIETQR_ACCOUNT)
+                </div>
+              )}
             </div>
           )}
 
@@ -519,20 +573,23 @@ export default function PosScreen({ onUnauthorized }) {
               style={{
                 textAlign: 'center',
                 marginBottom: '15px',
-                padding: '10px',
-                backgroundColor: '#fafafa',
+                padding: '12px',
+                backgroundColor: '#fff0f6',
                 borderRadius: '8px',
-                border: '1px solid #eee',
+                border: '1px dashed #eb2f96',
               }}
             >
-              <p style={{ margin: '0 0 8px', fontSize: '13px', fontWeight: 'bold' }}>
-                Quét mã Ví Momo để thanh toán:
+              <p style={{ margin: '0 0 6px', fontSize: '13px', fontWeight: 'bold', color: '#c41d7f' }}>
+                Khung QR Ví MoMo (Mô phỏng)
               </p>
-              <img
-                src="https://placehold.co/180x180?text=MOMO+QR"
-                alt="Momo QR"
-                style={{ width: '160px', height: '160px', objectFit: 'contain' }}
-              />
+              <p style={{ margin: '0 0 4px', fontSize: '12px', color: '#555' }}>
+                Đây là QR mô phỏng phục vụ kiểm thử, thu ngân vui lòng đối chiếu tiền nhận thực tế trước khi xác nhận.
+              </p>
+              {paymentRef && (
+                <p style={{ margin: 0, fontSize: '12px', fontWeight: 'bold' }}>
+                  Mã tham chiếu: {paymentRef} — Số tiền: {totalAmount.toLocaleString('vi-VN')} đ
+                </p>
+              )}
             </div>
           )}
 
@@ -574,6 +631,28 @@ export default function PosScreen({ onUnauthorized }) {
           </div>
         </div>
       </div>
+
+      <Modal
+        title="Xác nhận thanh toán"
+        open={confirmPaymentOpen}
+        onOk={submitOrder}
+        onCancel={() => setConfirmPaymentOpen(false)}
+        okText={`Đã nhận đủ ${totalAmount.toLocaleString('vi-VN')} đ`}
+        cancelText="Chưa nhận / Đóng"
+        confirmLoading={submitting}
+        destroyOnHidden
+      >
+        <p style={{ fontSize: '15px', marginBottom: '8px' }}>
+          Xác nhận bạn đã kiểm tra và nhận đủ{' '}
+          <strong>{totalAmount.toLocaleString('vi-VN')} đ</strong> qua{' '}
+          <strong>{paymentMethod === 'BANKING' ? 'Ngân hàng (VietQR)' : 'Ví Momo (mô phỏng)'}</strong>?
+        </p>
+        {paymentRef && (
+          <p style={{ color: '#555', margin: 0 }}>
+            Mã tham chiếu giao dịch: <strong>{paymentRef}</strong>
+          </p>
+        )}
+      </Modal>
 
       <div style={{ display: 'none' }}>
         <ReceiptTemplate ref={componentRef} orderData={lastOrderData} />

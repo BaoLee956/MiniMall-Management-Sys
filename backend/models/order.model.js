@@ -11,9 +11,14 @@ const orderSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Phương thức thanh toán là bắt buộc'],
       enum: {
-        values: ['CASH', 'CARD', 'TRANSFER', 'BANKING', 'MOMO'],
+        values: ['CASH', 'BANKING', 'MOMO'],
         message: 'Phương thức thanh toán không hợp lệ',
       },
+    },
+    paymentRef: {
+      type: String,
+      default: '',
+      trim: true,
     },
     status: {
       type: String,

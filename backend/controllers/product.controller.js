@@ -6,7 +6,7 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const getAllProducts = async (req, res) => {
   try {
-    const { categoryId, search, includeInactive, includeStock } = req.query;
+    const { categoryId, search, barcode, includeInactive, includeStock } = req.query;
 
     const filter = {};
 
@@ -16,6 +16,10 @@ export const getAllProducts = async (req, res) => {
 
     if (typeof categoryId === 'string' && categoryId.trim()) {
       filter.categoryId = categoryId.trim();
+    }
+
+    if (typeof barcode === 'string' && barcode.trim()) {
+      filter.barcode = barcode.trim();
     }
 
     if (typeof search === 'string' && search.trim()) {

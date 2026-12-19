@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useReactToPrint } from 'react-to-print';
-import { Radio, Modal, InputNumber, Button, message } from 'antd';
+import { Radio, Modal, InputNumber, Button, Input, Select, message } from 'antd';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 
 const API_BASE = 'http://127.0.0.1:5000/api';
@@ -157,6 +157,12 @@ ReceiptTemplate.displayName = 'ReceiptTemplate';
 
 export default function PosScreen({ onUnauthorized }) {
   const [products, setProducts] = useState([]);
+  const [loadingProducts, setLoadingProducts] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [searchText, setSearchText] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [barcodeInput, setBarcodeInput] = useState('');
   const [cart, setCart] = useState([]);
   const [cartHydrated, setCartHydrated] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
@@ -167,6 +173,7 @@ export default function PosScreen({ onUnauthorized }) {
   const [amountReceived, setAmountReceived] = useState(null);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const componentRef = useRef(null);
+  const barcodeInputRef = useRef(null);
   const [messageApi, contextHolder] = message.useMessage();
 
   const getAuthHeaders = () => {
@@ -216,9 +223,51 @@ export default function PosScreen({ onUnauthorized }) {
     }
   }, [cart, cartHydrated, idempotencyKey]);
 
-  const fetchProducts = useCallback(async () => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchText);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        barcodeInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const fetchCategories = useCallback(async () => {
     try {
-      const response = await fetch(`${API_BASE}/products?includeStock=true`, {
+      const response = await fetch(`${API_BASE}/categories`, {
+        headers: getAuthHeaders(),
+      });
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+      const result = await response.json();
+      if (result.success) {
+        setCategories(result.data);
+      }
+    } catch {}
+  }, [onUnauthorized]);
+
+  const fetchProducts = useCallback(async () => {
+    setLoadingProducts(true);
+    try {
+      const params = new URLSearchParams({ includeStock: 'true' });
+      if (debouncedSearch.trim()) {
+        params.set('search', debouncedSearch.trim());
+      }
+      if (selectedCategory) {
+        params.set('categoryId', selectedCategory);
+      }
+      const response = await fetch(`${API_BASE}/products?${params.toString()}`, {
         headers: getAuthHeaders(),
       });
       if (response.status === 401) {
@@ -231,8 +280,14 @@ export default function PosScreen({ onUnauthorized }) {
       }
     } catch (error) {
       console.error('Lỗi khi tải sản phẩm:', error);
+    } finally {
+      setLoadingProducts(false);
     }
-  }, [onUnauthorized]);
+  }, [debouncedSearch, selectedCategory, onUnauthorized]);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
 
   useEffect(() => {
     fetchProducts();
@@ -268,6 +323,31 @@ export default function PosScreen({ onUnauthorized }) {
     setIdempotencyKey(generateIdempotencyKey());
   };
 
+  const handleBarcodeSubmit = async () => {
+    const code = barcodeInput.trim();
+    if (!code) return;
+
+    try {
+      const response = await fetch(
+        `${API_BASE}/products?includeStock=true&barcode=${encodeURIComponent(code)}`,
+        { headers: getAuthHeaders() }
+      );
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+      const result = await response.json();
+      if (response.ok && result.success && result.data && result.data.length > 0) {
+        handleAddToCart(result.data[0]);
+        setBarcodeInput('');
+      } else {
+        messageApi.warning(`Không tìm thấy mã ${code}`);
+      }
+    } catch {
+      messageApi.error('Lỗi kết nối máy chủ khi tìm mã vạch!');
+    }
+  };
+
   const handleUpdateQuantity = (productId, amount) => {
     if (amount > 0) {
       const cartItem = cart.find((item) => item._id === productId);
@@ -290,6 +370,31 @@ export default function PosScreen({ onUnauthorized }) {
         .filter((item) => item.quantity > 0);
     });
     setIdempotencyKey(generateIdempotencyKey());
+  };
+
+  const handleBarcodeSubmit = async () => {
+    const code = barcodeInput.trim();
+    if (!code) return;
+
+    try {
+      const response = await fetch(
+        `${API_BASE}/products?includeStock=true&barcode=${encodeURIComponent(code)}`,
+        { headers: getAuthHeaders() }
+      );
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+      const result = await response.json();
+      if (response.ok && result.success && result.data && result.data.length > 0) {
+        handleAddToCart(result.data[0]);
+        setBarcodeInput('');
+      } else {
+        messageApi.warning(`Không tìm thấy mã ${code}`);
+      }
+    } catch {
+      messageApi.error('Lỗi kết nối máy chủ khi tìm mã vạch!');
+    }
   };
 
   const totalAmount = cart.reduce((sum, item) => sum + item.retailPrice * item.quantity, 0);
@@ -426,8 +531,45 @@ export default function PosScreen({ onUnauthorized }) {
             Đổi mật khẩu
           </Button>
         </div>
+        <div
+          style={{
+            display: 'flex',
+            gap: '10px',
+            marginBottom: '16px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <Input
+            placeholder="Tìm theo tên hoặc mã vạch..."
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            allowClear
+            style={{ flex: 2, minWidth: '180px' }}
+          />
+          <Select
+            value={selectedCategory}
+            onChange={(val) => setSelectedCategory(val)}
+            style={{ flex: 1, minWidth: '150px' }}
+          >
+            <Select.Option value="">Tất cả danh mục</Select.Option>
+            {categories.map((cat) => (
+              <Select.Option key={cat._id} value={cat._id}>
+                {cat.name}
+              </Select.Option>
+            ))}
+          </Select>
+          <Input
+            ref={barcodeInputRef}
+            placeholder="Quét mã vạch (F2) + Enter"
+            value={barcodeInput}
+            onChange={(e) => setBarcodeInput(e.target.value)}
+            onPressEnter={handleBarcodeSubmit}
+            style={{ flex: 1.5, minWidth: '190px' }}
+          />
+        </div>
         <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap' }}>
-          {products.length === 0 ? <p>Đang tải dữ liệu sản phẩm...</p> : null}
+          {loadingProducts && products.length === 0 ? <p>Đang tải dữ liệu sản phẩm...</p> : null}
+          {!loadingProducts && products.length === 0 ? <p>Không có sản phẩm phù hợp.</p> : null}
           {products.map((product) => {
             const stock = Number(product.stock ?? 0);
             const isOutOfStock = stock <= 0;

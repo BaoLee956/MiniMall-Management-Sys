@@ -115,6 +115,30 @@ const runTests = async () => {
       return;
     }
 
+    console.log('>>> Bước 6: Kiểm tra GET /products?barcode=... khớp chính xác...');
+    const exactBarcodeRes = await fetch(
+      `${BASE_URL}/products?barcode=${encodeURIComponent(uniqueBarcode)}`,
+      { headers }
+    );
+    const exactBarcodeData = await exactBarcodeRes.json();
+    const partialBarcodeRes = await fetch(
+      `${BASE_URL}/products?barcode=${encodeURIComponent(uniqueBarcode.slice(0, 4))}`,
+      { headers }
+    );
+    const partialBarcodeData = await partialBarcodeRes.json();
+
+    if (
+      exactBarcodeRes.status === 200 &&
+      exactBarcodeData.data?.length === 1 &&
+      exactBarcodeData.data[0].barcode === uniqueBarcode &&
+      partialBarcodeData.data?.every((p) => p.barcode !== uniqueBarcode)
+    ) {
+      console.log('Kết quả: [ĐẠT] Tìm kiếm barcode khớp chính xác (HTTP 200)');
+    } else {
+      console.log('Kết quả: [THẤT BẠI] Tìm kiếm barcode không khớp chính xác');
+      return;
+    }
+
     console.log('\n====================================================');
     console.log('   HOÀN THÀNH TẤT CẢ CÁC BƯỚC KIỂM THỬ VỚI KẾT QUẢ ĐẠT!');
     console.log('====================================================');

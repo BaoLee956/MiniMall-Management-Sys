@@ -3,6 +3,7 @@ import Order from '../models/order.model.js';
 import OrderDetail from '../models/orderDetail.model.js';
 import Inventory from '../models/inventory.model.js';
 import Product from '../models/product.model.js';
+import PaymentSession from '../models/paymentSession.model.js';
 
 const ALLOWED_PAYMENT_METHODS = ['CASH', 'BANKING', 'MOMO'];
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -110,7 +111,11 @@ export const createOrder = async (req, res) => {
       for (const item of normalizedItems) {
         const product = await Product.findById(item.productId).session(session);
         if (!product || !product.isActive) {
-          throw new Error(`Sản phẩm với ID ${item.productId} không tồn tại hoặc đã ngừng kinh doanh`);
+          throw new Error(
+            product
+              ? `Sản phẩm "${product.name}" đã ngừng kinh doanh`
+              : `Sản phẩm với ID ${item.productId} không tồn tại`
+          );
         }
 
         item.productName = product.name;
@@ -172,6 +177,20 @@ export const createOrder = async (req, res) => {
         }
       }
 
+      let momoSession = null;
+      if (paymentMethod === 'MOMO') {
+        if (!cleanPaymentRef) {
+          throw new Error('Thanh toán MoMo yêu cầu mã giao dịch đã được khách xác nhận');
+        }
+        momoSession = await PaymentSession.findOne({ ref: cleanPaymentRef }).session(session);
+        if (!momoSession || momoSession.status !== 'PAID') {
+          throw new Error('Giao dịch MoMo chưa được khách xác nhận thanh toán');
+        }
+        if (momoSession.amount !== totalAmount) {
+          throw new Error('Số tiền giao dịch MoMo không khớp với tổng đơn hàng');
+        }
+      }
+
       let computedChangeAmount = null;
       if (paymentMethod === 'CASH' && parsedAmountReceived !== null) {
         if (parsedAmountReceived < totalAmount) {
@@ -197,6 +216,17 @@ export const createOrder = async (req, res) => {
       }
 
       const [order] = await Order.create([orderPayload], { session });
+
+      if (momoSession) {
+        const consumed = await PaymentSession.findOneAndUpdate(
+          { _id: momoSession._id, status: 'PAID' },
+          { status: 'CONSUMED', orderId: order._id },
+          { session, new: true }
+        );
+        if (!consumed) {
+          throw new Error('Giao dịch MoMo đã được sử dụng cho đơn khác');
+        }
+      }
 
       const orderDetailDocs = normalizedItems.map((item) => ({
         orderId: order._id,

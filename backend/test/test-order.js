@@ -240,6 +240,132 @@ const runOrderTests = async () => {
       return;
     }
 
+    console.log('>>> Bước 10: Bấm đúp thanh toán - 2 yêu cầu ĐỒNG THỜI cùng idempotencyKey...');
+    const stockBeforeDouble = (
+      await (await fetch(`${BASE_URL}/inventory?productId=${productId}`, { headers })).json()
+    ).data?.totalStock;
+    const doubleKey = `double-click-${Date.now()}`;
+    const doublePayload = JSON.stringify({
+      paymentMethod: 'BANKING',
+      paymentRef: `MINIPOS${doubleKey.slice(0, 6)}`,
+      idempotencyKey: doubleKey,
+      items: [{ productId, quantity: 1 }],
+    });
+    const [doubleA, doubleB] = await Promise.all([
+      fetch(`${BASE_URL}/orders`, { method: 'POST', headers, body: doublePayload }),
+      fetch(`${BASE_URL}/orders`, { method: 'POST', headers, body: doublePayload }),
+    ]);
+    const doubleDataA = await doubleA.json();
+    const doubleDataB = await doubleB.json();
+    const stockAfterDouble = (
+      await (await fetch(`${BASE_URL}/inventory?productId=${productId}`, { headers })).json()
+    ).data?.totalStock;
+    const doubleOrderIds = new Set(
+      [doubleDataA, doubleDataB].filter((d) => d.success).map((d) => d.data.order._id)
+    );
+    const doubleCreatedCount = [doubleDataA, doubleDataB].filter((d) => d.success).length;
+
+    if (doubleCreatedCount >= 1 && doubleOrderIds.size === 1 && stockAfterDouble === stockBeforeDouble - 1) {
+      console.log(
+        `Kết quả: ✔ [ĐẠT] Chỉ 1 đơn được tạo, kho trừ đúng 1 (HTTP ${doubleA.status}/${doubleB.status})`
+      );
+      await fetch(`${BASE_URL}/orders/${[...doubleOrderIds][0]}/cancel`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ cancelReason: 'Hoàn tác sau kiểm thử bấm đúp' }),
+      });
+    } else {
+      console.log('Kết quả: ✖ [THẤT BẠI] Bấm đúp tạo trùng đơn hoặc sai tồn kho', {
+        statuses: [doubleA.status, doubleB.status],
+        orderIds: [...doubleOrderIds],
+        stockBeforeDouble,
+        stockAfterDouble,
+      });
+      return;
+    }
+
+    console.log('>>> Bước 11: Đối soát báo cáo ngày với 2 đơn CASH + 1 đơn BANKING (so sánh chênh lệch)...');
+    const dailyBefore = (await (await fetch(`${BASE_URL}/orders/daily`, { headers })).json()).data;
+    const reportItems = [{ productId, quantity: 2 }];
+    const created = [];
+    for (const method of ['CASH', 'CASH', 'BANKING']) {
+      const res = await fetch(`${BASE_URL}/orders`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          paymentMethod: method,
+          ...(method === 'BANKING' ? { paymentRef: `MINIPOSREPORT` } : {}),
+          idempotencyKey: `report-${method}-${Date.now()}-${created.length}`,
+          items: reportItems,
+        }),
+      });
+      const data = await res.json();
+      if (res.status !== 201) {
+        console.log('Kết quả: ✖ [THẤT BẠI] Không tạo được đơn đối soát', data);
+        return;
+      }
+      created.push(data.data);
+    }
+    const dailyAfter = (await (await fetch(`${BASE_URL}/orders/daily`, { headers })).json()).data;
+    const addedRevenue = created.reduce((sum, c) => sum + c.order.totalAmount, 0);
+    const addedCost = created.reduce(
+      (sum, c) =>
+        sum +
+        c.details.reduce(
+          (s, d) => s + d.allocations.reduce((a, al) => a + al.quantity * al.costPrice, 0),
+          0
+        ),
+      0
+    );
+    const methodDelta = (method) => {
+      const before = dailyBefore.byPaymentMethod.find((m) => m.method === method) || { orders: 0, amount: 0 };
+      const after = dailyAfter.byPaymentMethod.find((m) => m.method === method) || { orders: 0, amount: 0 };
+      return { orders: after.orders - before.orders, amount: after.amount - before.amount };
+    };
+    const cashDelta = methodDelta('CASH');
+    const bankDelta = methodDelta('BANKING');
+    const unitTotal = created[0].order.totalAmount;
+    const reportOk =
+      dailyAfter.totalRevenue - dailyBefore.totalRevenue === addedRevenue &&
+      dailyAfter.grossProfit - dailyBefore.grossProfit === addedRevenue - addedCost &&
+      dailyAfter.totalOrders - dailyBefore.totalOrders === 3 &&
+      cashDelta.orders === 2 &&
+      cashDelta.amount === unitTotal * 2 &&
+      bankDelta.orders === 1 &&
+      bankDelta.amount === unitTotal;
+
+    for (const c of created) {
+      await fetch(`${BASE_URL}/orders/${c.order._id}/cancel`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ cancelReason: 'Hoàn tác sau kiểm thử đối soát báo cáo' }),
+      });
+    }
+
+    if (reportOk) {
+      console.log(
+        `Kết quả: ✔ [ĐẠT] Báo cáo cộng dồn đúng: +${addedRevenue} doanh thu, +${addedRevenue - addedCost} lợi nhuận gộp, CASH +2 đơn, BANKING +1 đơn`
+      );
+    } else {
+      console.log('Kết quả: ✖ [THẤT BẠI] Số liệu báo cáo lệch', {
+        addedRevenue,
+        addedCost,
+        dailyBefore: {
+          totalRevenue: dailyBefore.totalRevenue,
+          grossProfit: dailyBefore.grossProfit,
+          totalOrders: dailyBefore.totalOrders,
+        },
+        dailyAfter: {
+          totalRevenue: dailyAfter.totalRevenue,
+          grossProfit: dailyAfter.grossProfit,
+          totalOrders: dailyAfter.totalOrders,
+        },
+        cashDelta,
+        bankDelta,
+      });
+      return;
+    }
+
     console.log('\n======================================================================');
     console.log('   TẤT CẢ CÁC BƯỚC KIỂM THỬ BACKEND P0 ĐỀU THÀNH CÔNG!');
     console.log('======================================================================');

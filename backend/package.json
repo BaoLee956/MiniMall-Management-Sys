@@ -10,7 +10,8 @@
     "test:catalog": "node test/test-api.js",
     "test:order": "node test/test-order.js",
     "test:auth": "node test/test-auth.js",
-    "test": "node test/test-api.js && node test/test-order.js && node test/test-auth.js"
+    "test:payment": "node test/test-payment.js",
+    "test": "node test/test-api.js && node test/test-order.js && node test/test-auth.js && node test/test-payment.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

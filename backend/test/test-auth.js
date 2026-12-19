@@ -49,7 +49,7 @@ const runAuthTests = async () => {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${adminToken}`,
       },
-      body: JSON.stringify({ username: 'cashier', password: '123', role: 'Cashier' }),
+      body: JSON.stringify({ username: 'cashier', password: '12345678', role: 'Cashier' }),
     });
     const cashierRegData = await createCashierRes.json();
 
@@ -59,7 +59,32 @@ const runAuthTests = async () => {
       console.log('Kết quả: [ĐẠT] Tài khoản Cashier đã tồn tại sẵn trong hệ thống');
     } else {
       console.log(`Kết quả: [THẤT BẠI] HTTP ${createCashierRes.status}`, cashierRegData);
+      process.exitCode = 1;
       return;
+    }
+
+    const usersListRes = await fetch(`${BASE_URL}/users`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const usersListData = await usersListRes.json();
+    const cashierSeedUser = usersListData.data?.find((u) => u.username === 'cashier');
+    if (cashierSeedUser) {
+      await fetch(`${BASE_URL}/users/${cashierSeedUser._id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ isActive: true, role: 'Cashier' }),
+      });
+      await fetch(`${BASE_URL}/users/${cashierSeedUser._id}/reset-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ newPassword: '12345678' }),
+      });
     }
 
     console.log('\n------------------------------------------------------------');
@@ -67,7 +92,7 @@ const runAuthTests = async () => {
     const cashierLoginRes = await fetch(`${BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'cashier', password: '123' }),
+      body: JSON.stringify({ username: 'cashier', password: '12345678' }),
     });
     const cashierLoginData = await cashierLoginRes.json();
     const cashierToken = cashierLoginData.token;
@@ -80,6 +105,7 @@ const runAuthTests = async () => {
       console.log('Kết quả: [ĐẠT] Đã chặn Cashier xem báo cáo Admin (HTTP 403)');
     } else {
       console.log(`Kết quả: [THẤT BẠI] Cashier không bị chặn! HTTP ${forbiddenRes.status}`);
+      process.exitCode = 1;
       return;
     }
 

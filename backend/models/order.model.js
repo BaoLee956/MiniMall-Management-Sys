@@ -2,6 +2,12 @@ import mongoose from 'mongoose';
 
 const orderSchema = new mongoose.Schema(
   {
+    orderNo: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+    },
     totalAmount: {
       type: Number,
       required: [true, 'Tổng tiền là bắt buộc'],

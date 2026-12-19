@@ -143,10 +143,10 @@ export default function ReportsTab({ onUnauthorized }) {
 
   const orderColumns = [
     {
-      title: 'Mã đơn',
-      dataIndex: '_id',
-      key: '_id',
-      render: (id) => <code>{id}</code>,
+      title: 'Số hóa đơn',
+      dataIndex: 'orderNo',
+      key: 'orderNo',
+      render: (orderNo, record) => <code>{orderNo || record._id}</code>,
     },
     {
       title: 'Thời gian',
@@ -338,7 +338,7 @@ export default function ReportsTab({ onUnauthorized }) {
         {detailData && (
           <div>
             <p style={{ marginBottom: 6 }}>
-              <strong>Mã đơn:</strong> {detailData.order._id}
+              <strong>Số hóa đơn:</strong> {detailData.order.orderNo || detailData.order._id}
             </p>
             <p style={{ marginBottom: 6 }}>
               <strong>Thu ngân:</strong> {detailData.order.cashierId?.username || '-'} —{' '}

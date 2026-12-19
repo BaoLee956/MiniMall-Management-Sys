@@ -109,6 +109,25 @@ export const isCashier = (req, res, next) => {
   }
 };
 
+export const isCashierOrAdmin = (req, res, next) => {
+  try {
+    if (!req.user || (req.user.role !== 'Cashier' && req.user.role !== 'Admin')) {
+      return res.status(403).json({
+        success: false,
+        message: 'Bạn không có quyền xem danh sách hóa đơn',
+        data: null,
+      });
+    }
+    return next();
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ khi kiểm tra quyền',
+      data: null,
+    });
+  }
+};
+
 export const isInventory = (req, res, next) => {
   try {
     if (!req.user || req.user.role !== 'Inventory') {

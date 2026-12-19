@@ -4,9 +4,34 @@ import OrderDetail from '../models/orderDetail.model.js';
 import Inventory from '../models/inventory.model.js';
 import Product from '../models/product.model.js';
 import PaymentSession from '../models/paymentSession.model.js';
+import Counter from '../models/counter.model.js';
 
 const ALLOWED_PAYMENT_METHODS = ['CASH', 'BANKING', 'MOMO'];
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+const getVietnamDateStamp = (date = new Date()) =>
+  new Date(date.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10).replace(/-/g, '');
+
+const resolveVietnamDayRange = (dateQuery) => {
+  let dateStr;
+  if (dateQuery !== undefined && dateQuery !== '') {
+    if (typeof dateQuery !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateQuery)) {
+      return { error: 'Định dạng ngày không hợp lệ. Vui lòng dùng định dạng YYYY-MM-DD' };
+    }
+    dateStr = dateQuery;
+  } else {
+    dateStr = new Date(Date.now() + VN_OFFSET_MS).toISOString().slice(0, 10);
+  }
+
+  const startOfDay = new Date(`${dateStr}T00:00:00.000+07:00`);
+  const endOfDay = new Date(`${dateStr}T23:59:59.999+07:00`);
+
+  if (isNaN(startOfDay.getTime()) || isNaN(endOfDay.getTime())) {
+    return { error: 'Ngày không hợp lệ' };
+  }
+
+  return { dateStr, startOfDay, endOfDay };
+};
 
 export const createOrder = async (req, res) => {
   const { paymentMethod, items, idempotencyKey, paymentRef, amountReceived } = req.body;
@@ -208,7 +233,16 @@ export const createOrder = async (req, res) => {
         computedChangeAmount = parsedAmountReceived - totalAmount;
       }
 
+      const dateStamp = getVietnamDateStamp();
+      const counter = await Counter.findOneAndUpdate(
+        { _id: `order-${dateStamp}` },
+        { $inc: { seq: 1 } },
+        { upsert: true, new: true, session }
+      );
+      const orderNo = `HD-${dateStamp}-${String(counter.seq).padStart(4, '0')}`;
+
       const orderPayload = {
+        orderNo,
         totalAmount,
         paymentMethod,
         cashierId,
@@ -292,34 +326,58 @@ export const createOrder = async (req, res) => {
   }
 };
 
-export const getDailyOrders = async (req, res) => {
+export const getOrders = async (req, res) => {
   try {
-    const { date } = req.query;
-    let dateStr;
-
-    if (date !== undefined) {
-      if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Định dạng ngày không hợp lệ. Vui lòng dùng định dạng YYYY-MM-DD',
-          data: null,
-        });
-      }
-      dateStr = date;
-    } else {
-      dateStr = new Date(Date.now() + VN_OFFSET_MS).toISOString().slice(0, 10);
-    }
-
-    const startOfDay = new Date(`${dateStr}T00:00:00.000+07:00`);
-    const endOfDay = new Date(`${dateStr}T23:59:59.999+07:00`);
-
-    if (isNaN(startOfDay.getTime()) || isNaN(endOfDay.getTime())) {
+    const { mine, date } = req.query;
+    const range = resolveVietnamDayRange(date);
+    if (range.error) {
       return res.status(400).json({
         success: false,
-        message: 'Ngày không hợp lệ',
+        message: range.error,
         data: null,
       });
     }
+
+    const filter = {
+      createdAt: { $gte: range.startOfDay, $lte: range.endOfDay },
+    };
+
+    if (req.user.role === 'Cashier') {
+      filter.cashierId = req.user.id;
+    } else if (req.user.role === 'Admin' && mine === 'true') {
+      filter.cashierId = req.user.id;
+    }
+
+    const orders = await Order.find(filter)
+      .populate('cashierId', 'username role')
+      .sort({ createdAt: -1 })
+      .limit(200);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Lấy danh sách hóa đơn thành công',
+      data: orders,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ, không thể lấy danh sách hóa đơn',
+      data: null,
+    });
+  }
+};
+
+export const getDailyOrders = async (req, res) => {
+  try {
+    const range = resolveVietnamDayRange(req.query.date);
+    if (range.error) {
+      return res.status(400).json({
+        success: false,
+        message: range.error,
+        data: null,
+      });
+    }
+    const { dateStr, startOfDay, endOfDay } = range;
 
     const dateRangeFilter = { $gte: startOfDay, $lte: endOfDay };
 

@@ -191,6 +191,14 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
   const [restockHistoryOpen, setRestockHistoryOpen] = useState(false);
   const [restockSubmitting, setRestockSubmitting] = useState(false);
   const [restockForm] = Form.useForm();
+  const [myOrdersOpen, setMyOrdersOpen] = useState(false);
+  const [myOrdersDate, setMyOrdersDate] = useState(() =>
+    new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  );
+  const [myOrders, setMyOrders] = useState([]);
+  const [loadingMyOrders, setLoadingMyOrders] = useState(false);
+  const [reprintingId, setReprintingId] = useState(null);
+  const [pendingReprint, setPendingReprint] = useState(false);
 
   const [vietqrConfig, setVietqrConfig] = useState({
     bank: process.env.NEXT_PUBLIC_VIETQR_BANK || '',
@@ -224,6 +232,13 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
       handlePrint();
     }
   };
+
+  useEffect(() => {
+    if (pendingReprint && lastOrderData) {
+      setPendingReprint(false);
+      handlePrint();
+    }
+  }, [pendingReprint, lastOrderData, handlePrint]);
 
   useEffect(() => {
     if (!vietqrConfig.bank || !vietqrConfig.account) {
@@ -500,7 +515,7 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
           const serverDetails = result.data?.details || [];
 
           setLastOrderData({
-            orderId: serverOrder?._id || '',
+            orderId: serverOrder?.orderNo || serverOrder?._id || '',
             cashierName: serverOrder?.cashierId?.username || '',
             totalAmount: serverOrder?.totalAmount ?? totalAmount,
             date: serverOrder?.createdAt
@@ -704,6 +719,79 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
     messageApi.success('Đã lưu cấu hình VietQR');
   };
 
+  const fetchMyOrders = useCallback(
+    async (targetDate = myOrdersDate) => {
+      setLoadingMyOrders(true);
+      try {
+        const params = new URLSearchParams({ mine: 'true' });
+        if (targetDate) {
+          params.set('date', targetDate);
+        }
+        const response = await fetch(`${getApiBase()}/orders?${params.toString()}`, {
+          headers: getAuthHeaders(),
+        });
+        if (response.status === 401) {
+          if (onUnauthorized) onUnauthorized();
+          return;
+        }
+        const result = await response.json();
+        if (response.ok && result.success) {
+          setMyOrders(result.data || []);
+        } else {
+          messageApi.error(result.message || 'Không thể tải danh sách hóa đơn');
+        }
+      } catch {
+        messageApi.error('Lỗi kết nối máy chủ khi tải hóa đơn');
+      } finally {
+        setLoadingMyOrders(false);
+      }
+    },
+    [messageApi, myOrdersDate, onUnauthorized]
+  );
+
+  const handleReprintOrder = async (orderId) => {
+    setReprintingId(orderId);
+    try {
+      const response = await fetch(`${getApiBase()}/orders/${orderId}`, {
+        headers: getAuthHeaders(),
+      });
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+      const result = await response.json();
+      if (response.ok && result.success && result.data?.order) {
+        const serverOrder = result.data.order;
+        const serverDetails = result.data.details || [];
+        setLastOrderData({
+          orderId: serverOrder.orderNo || serverOrder._id || '',
+          cashierName: serverOrder.cashierId?.username || '',
+          totalAmount: serverOrder.totalAmount ?? 0,
+          date: serverOrder.createdAt
+            ? new Date(serverOrder.createdAt).toLocaleString('vi-VN')
+            : new Date().toLocaleString('vi-VN'),
+          paymentMethod: serverOrder.paymentMethod || '',
+          paymentRef: serverOrder.paymentRef || '',
+          amountReceived: serverOrder.amountReceived ?? null,
+          changeAmount: serverOrder.changeAmount ?? null,
+          items: serverDetails.map((d) => ({
+            productId: d.productId?._id || d.productId,
+            name: d.productId?.name || 'Sản phẩm',
+            quantity: d.quantity,
+            subTotal: d.subTotal,
+          })),
+        });
+        setPendingReprint(true);
+      } else {
+        messageApi.error(result.message || 'Không thể tải chi tiết hóa đơn để in lại');
+      }
+    } catch {
+      messageApi.error('Lỗi kết nối máy chủ khi tải hóa đơn');
+    } finally {
+      setReprintingId(null);
+    }
+  };
+
   const openRestockModal = (product) => {
     setRestockTarget(product);
     restockForm.setFieldsValue({
@@ -883,6 +971,15 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
               Thu ngân: <strong style={{ color: '#fff' }}>{username}</strong>
             </span>
           )}
+          <Button
+            size="small"
+            onClick={() => {
+              setMyOrdersOpen(true);
+              fetchMyOrders(myOrdersDate);
+            }}
+          >
+            Đơn của tôi
+          </Button>
           <Badge count={pendingRestockCount} size="small">
             <Button
               size="small"
@@ -1643,6 +1740,101 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
               dataIndex: 'createdAt',
               key: 'createdAt',
               render: (v) => (v ? new Date(v).toLocaleString('vi-VN') : '-'),
+            },
+          ]}
+        />
+      </Modal>
+
+      <Modal
+        title="Đơn hàng của tôi (In lại hóa đơn)"
+        open={myOrdersOpen}
+        onCancel={() => setMyOrdersOpen(false)}
+        footer={[
+          <Button key="close" type="primary" onClick={() => setMyOrdersOpen(false)}>
+            Đóng
+          </Button>,
+        ]}
+        width={isMobile ? '95%' : 820}
+        style={{ maxWidth: 'calc(100vw - 24px)' }}
+        destroyOnHidden
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+          <span style={{ fontWeight: 600 }}>Ngày bán:</span>
+          <input
+            type="date"
+            value={myOrdersDate}
+            onChange={(e) => {
+              if (e.target.value) {
+                setMyOrdersDate(e.target.value);
+                fetchMyOrders(e.target.value);
+              }
+            }}
+            style={{
+              padding: '4px 10px',
+              border: '1px solid #d9d9d9',
+              borderRadius: 6,
+              fontSize: 13,
+            }}
+          />
+          <Button size="small" onClick={() => fetchMyOrders(myOrdersDate)} loading={loadingMyOrders}>
+            Làm mới
+          </Button>
+        </div>
+        <Table
+          rowKey="_id"
+          size="small"
+          loading={loadingMyOrders}
+          scroll={{ x: 'max-content' }}
+          pagination={{ pageSize: 6 }}
+          dataSource={myOrders}
+          columns={[
+            {
+              title: 'Số hóa đơn',
+              dataIndex: 'orderNo',
+              key: 'orderNo',
+              render: (orderNo, record) => <code>{orderNo || record._id}</code>,
+            },
+            {
+              title: 'Thời gian',
+              dataIndex: 'createdAt',
+              key: 'createdAt',
+              render: (v) => (v ? new Date(v).toLocaleString('vi-VN') : '-'),
+            },
+            {
+              title: 'Thanh toán',
+              dataIndex: 'paymentMethod',
+              key: 'paymentMethod',
+              render: (m) => <Tag>{m}</Tag>,
+            },
+            {
+              title: 'Tổng tiền',
+              dataIndex: 'totalAmount',
+              key: 'totalAmount',
+              align: 'right',
+              render: (v) => <strong>{Number(v || 0).toLocaleString('vi-VN')} đ</strong>,
+            },
+            {
+              title: 'Trạng thái',
+              dataIndex: 'status',
+              key: 'status',
+              render: (s) => (
+                <Tag color={s === 'COMPLETED' ? 'green' : 'red'}>
+                  {s === 'COMPLETED' ? 'Hoàn thành' : 'Đã hủy'}
+                </Tag>
+              ),
+            },
+            {
+              title: 'Thao tác',
+              key: 'reprint',
+              render: (_, record) => (
+                <Button
+                  size="small"
+                  loading={reprintingId === record._id}
+                  onClick={() => handleReprintOrder(record._id)}
+                >
+                  In lại
+                </Button>
+              ),
             },
           ]}
         />

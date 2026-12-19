@@ -481,6 +481,88 @@ const runOrderTests = async () => {
       return;
     }
 
+    console.log('>>> Bước 13: Kiểm thử B2 - Số hóa đơn tuần tự HD-YYYYMMDD-0001 & GET /api/orders?mine=true...');
+    const cashierLoginRes = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'cashier', password: '12345678' }),
+    });
+    const cashierLoginData = await cashierLoginRes.json();
+    if (!cashierLoginRes.ok || !cashierLoginData.token) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Không thể đăng nhập Cashier để kiểm thử B2');
+      process.exitCode = 1;
+      return;
+    }
+    const cashierHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${cashierLoginData.token}`,
+    };
+
+    const cashierOrderRes = await fetch(`${BASE_URL}/orders`, {
+      method: 'POST',
+      headers: cashierHeaders,
+      body: JSON.stringify({
+        paymentMethod: 'CASH',
+        idempotencyKey: `b2-cashier-${Date.now()}`,
+        items: [{ productId, quantity: 1 }],
+      }),
+    });
+    const cashierOrderData = await cashierOrderRes.json();
+    const cashierOrder = cashierOrderData.data?.order;
+    if (
+      cashierOrderRes.status !== 201 ||
+      typeof cashierOrder?.orderNo !== 'string' ||
+      !/^HD-\d{8}-\d{4}$/.test(cashierOrder.orderNo)
+    ) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Số hóa đơn tuần tự không đúng định dạng HD-YYYYMMDD-0001', cashierOrder);
+      process.exitCode = 1;
+      return;
+    }
+
+    const vnToday = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const [cashierMineRes, adminAllRes, invDenyRes] = await Promise.all([
+      fetch(`${BASE_URL}/orders?mine=true&date=${vnToday}`, { headers: cashierHeaders }),
+      fetch(`${BASE_URL}/orders?date=${vnToday}`, { headers }),
+      fetch(`${BASE_URL}/orders?date=${vnToday}`, { headers: inventoryHeaders }),
+    ]);
+
+    const cashierMineData = await cashierMineRes.json();
+    const adminAllData = await adminAllRes.json();
+    const onlyCashierOwn =
+      Array.isArray(cashierMineData.data) &&
+      cashierMineData.data.some((o) => o._id === cashierOrder._id) &&
+      cashierMineData.data.every((o) => o.cashierId?.username === 'cashier');
+    const adminSeesAll =
+      Array.isArray(adminAllData.data) &&
+      adminAllData.data.some((o) => o.cashierId?.username === 'admin') &&
+      adminAllData.data.some((o) => o._id === cashierOrder._id);
+
+    await fetch(`${BASE_URL}/orders/${cashierOrder._id}/cancel`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ cancelReason: 'Hoàn tác sau kiểm thử B2' }),
+    });
+
+    if (
+      cashierMineRes.status === 200 &&
+      onlyCashierOwn &&
+      adminAllRes.status === 200 &&
+      adminSeesAll &&
+      invDenyRes.status === 403
+    ) {
+      console.log(`Kết quả: ✔ [ĐẠT] Số hóa đơn ${cashierOrder.orderNo} hợp lệ; GET /api/orders phân tách Cashier/Admin/Kiểm kho chuẩn`);
+    } else {
+      console.log('Kết quả: ✖ [THẤT BẠI] Lỗi kiểm thử GET /api/orders hoặc số hóa đơn B2', {
+        cashierMineStatus: cashierMineRes.status,
+        onlyCashierOwn,
+        adminAllStatus: adminAllRes.status,
+        adminSeesAll,
+        invDenyStatus: invDenyRes.status,
+      });
+      process.exitCode = 1;
+      return;
+    }
+
     console.log('\n======================================================================');
     console.log('   TẤT CẢ CÁC BƯỚC KIỂM THỬ BACKEND P0 ĐỀU THÀNH CÔNG!');
     console.log('======================================================================');

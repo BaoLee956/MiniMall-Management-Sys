@@ -4,10 +4,11 @@
 
 | Tác nhân | Loại | Mô tả |
 | :--- | :--- | :--- |
-| **Quản trị viên (Admin)** | Tác nhân chính | Quản lý nhân sự, danh mục, sản phẩm, nhập kho theo lô, xem báo cáo doanh thu và hủy hóa đơn. |
-| **Thu ngân (Cashier)** | Tác nhân chính | Thực hiện nghiệp vụ bán hàng tại quầy POS: chọn sản phẩm, tính tiền, xác nhận thanh toán và in hóa đơn. |
-| **Hệ thống VietQR / Ví điện tử** | Tác nhân phụ (Ngoài) | Sinh mã QR động phục vụ thanh toán chuyển khoản ngân hàng. |
-| **Hệ thống (System)** | Tác nhân hệ thống | Tự động kiểm tra hạn sử dụng (FEFO), thực thi Transaction ACID, trừ/hoàn kho và kiểm tra phiên đăng nhập JWT. |
+| **Quản trị viên (Admin)** | Tác nhân chính | Tài khoản quản trị duy nhất (không thể khóa). Quản lý nhân sự (`Cashier`, `Inventory`), danh mục, sản phẩm (mã vạch EAN-13, định mức `minStock`), giám sát tồn kho/cảnh báo, xem báo cáo doanh thu – lãi gộp và hủy hóa đơn. |
+| **Thu ngân (Cashier)** | Tác nhân chính | Bán hàng tại quầy POS: tìm sản phẩm không dấu / quét camera mã vạch, thu tiền (tiền mặt có tiền thối, VietQR / MoMo & Banking Sandbox), in/in lại hóa đơn `HD-YYYYMMDD-0001`, xem đơn của mình và gửi đề xuất nhập hàng khi thiếu. |
+| **Kiểm kho (Inventory)** | Tác nhân chính | Chịu trách nhiệm toàn bộ nghiệp vụ kho: xử lý đề xuất nhập hàng từ quầy, theo dõi cảnh báo tồn thấp (`<= minStock`) và FEFO, nhập kho theo lô, kiểm kê điều chỉnh tồn, xuất hủy hàng hết hạn/hư hỏng và thiết lập định mức tồn tối thiểu. |
+| **Hệ thống VietQR / Sandbox QR** | Tác nhân phụ (Ngoài) | Sinh mã QR VietQR (NAPAS 247) và trang web mô phỏng thanh toán MoMo/Banking Sandbox để khách quét xác nhận từ điện thoại. |
+| **Hệ thống (System)** | Tác nhân hệ thống | Kiểm tra JWT + `isActive`, giới hạn tốc độ đăng nhập, tự sinh số hóa đơn `HD-YYYYMMDD-0001`, thực thi Transaction ACID, trừ/hoàn kho FEFO và phát cảnh báo tồn thấp. |
 
 ---
 
@@ -17,182 +18,221 @@
 flowchart LR
     Admin(["Quản trị viên (Admin)"])
     Cashier(["Thu ngân (Cashier)"])
-    VietQR(["Hệ thống VietQR"])
+    Inventory(["Kiểm kho (Inventory)"])
+    PayGW(["VietQR / Sandbox QR"])
+    Sys(["Hệ thống (System)"])
 
     subgraph MiniMall_POS ["Hệ thống MiniMall POS"]
         UC01["UC01: Quản lý tài khoản nhân viên"]
-        UC02["UC02: Đăng nhập & Đăng xuất"]
-        UC03["UC03: Quản lý danh mục & sản phẩm"]
-        UC04["UC04: Nhập kho theo lô & Theo dõi FEFO"]
+        UC02["UC02: Đăng nhập, Đổi mật khẩu & Đăng xuất"]
+        UC03["UC03: Quản lý danh mục, sản phẩm & Tem mã vạch"]
+        UC04["UC04: Nhập kho theo lô & Cảnh báo FEFO"]
         UC05["UC05: Bán hàng tại quầy (POS)"]
-        UC05a["Chọn/Tìm sản phẩm vào giỏ"]
-        UC05b["Thanh toán & Trừ kho FEFO"]
-        UC05c["In hóa đơn nhiệt 80mm"]
-        UC06["UC06: Xem báo cáo doanh thu ngày"]
-        UC07["UC07: Hủy hóa đơn & Hoàn kho"]
+        UC05a["UC05a: Tìm không dấu / Quét camera mã vạch"]
+        UC05b["UC05b: Thanh toán, Tiền thối & Trừ kho FEFO"]
+        UC05c["UC05c: In & In lại hóa đơn 80mm"]
+        UC05d["UC05d: Xem đơn của tôi theo ngày"]
+        UC06["UC06: Xem báo cáo doanh thu, lãi gộp & Chi tiết đơn"]
+        UC07["UC07: Hủy hóa đơn & Hoàn kho đúng lô"]
+        UC08["UC08: Kiểm kê tồn, Xuất hủy & Thẻ kho"]
+        UC09["UC09: Cảnh báo tồn thấp & Đặt định mức minStock"]
+        UC10["UC10: Đề xuất nhập hàng Quầy - Kiểm kho"]
     end
 
     Admin --> UC01
     Admin --> UC02
     Admin --> UC03
-    Admin --> UC04
     Admin --> UC06
     Admin --> UC07
+    Admin -. "Giám sát chỉ xem" .-> UC04
+    Admin -. "Giám sát chỉ xem" .-> UC08
+    Admin -. "Giám sát chỉ xem" .-> UC09
+    Admin -. "Xem KPI phối hợp" .-> UC10
 
     Cashier --> UC02
     Cashier --> UC05
+    Cashier --> UC05d
+    Cashier --> UC10
+
+    Inventory --> UC02
+    Inventory --> UC04
+    Inventory --> UC08
+    Inventory --> UC09
+    Inventory --> UC10
 
     UC05 -. "<<include>>" .-> UC05a
     UC05 -. "<<include>>" .-> UC05b
     UC05c -. "<<extend>>" .-> UC05
-    UC05b --> VietQR
+    UC05c -. "<<extend>>" .-> UC05d
+    UC05b --> PayGW
+    UC05b --> Sys
+    UC04 --> Sys
+    UC09 --> Sys
 ```
 
 ---
 
-## 3. Danh mục Use Cases theo Giai đoạn Triển khai
+## 3. Danh mục Use Cases & Trạng thái Triển khai
 
 | Mã UC | Tên Use Case | Tác nhân | Trạng thái |
 | :--- | :--- | :--- | :--- |
-| **UC01** | Quản lý tài khoản nhân viên (Tạo mới, phân quyền) | Admin | Đã có BE (Seed Admin + API Admin-only) |
-| **UC02** | Đăng nhập, điều hướng vai trò & Đăng xuất | Admin, Cashier | Hoàn thiện FE + BE (JWT + check `isActive`) |
-| **UC03** | Quản lý danh mục & sản phẩm | Admin | Đã có BE + FE (Xem, Thêm sản phẩm; API Sửa) |
-| **UC04** | Nhập kho theo lô & Theo dõi hạn sử dụng (FEFO) | Admin | Đã có BE (Đợi UI ở P1) |
-| **UC05** | Bán hàng tại quầy POS (Thanh toán & In hóa đơn) | Cashier | Hoàn thiện FE + BE (Transaction + FEFO + Print) |
-| **UC06** | Xem báo cáo doanh thu ngày & Chi tiết hóa đơn | Admin, Cashier (đơn của mình) | Đã có BE (Đợi UI ở P1) |
-| **UC07** | Hủy hóa đơn & Hoàn kho đúng lô | Admin | Đã có BE (Đợi UI ở P1) |
+| **UC01** | Quản lý tài khoản nhân viên (tạo cố định vị trí, khóa/mở khóa, reset mật khẩu) | Admin | Hoàn thiện BE + FE + Test |
+| **UC02** | Đăng nhập, Điều hướng 3 vai trò, Đổi mật khẩu & Đăng xuất | Admin, Cashier, Inventory | Hoàn thiện BE + FE + Test |
+| **UC03** | Quản lý danh mục & sản phẩm (tìm không dấu, tự sinh EAN-13, sửa/ẩn, in tem) | Admin | Hoàn thiện BE + FE + Test |
+| **UC04** | Nhập kho theo lô & Theo dõi hạn sử dụng (FEFO) | Inventory *(thao tác)*, Admin *(chỉ xem)* | Hoàn thiện BE + FE + Test |
+| **UC05** | Bán hàng tại quầy POS (Quét camera F2, Tiền thối, QR Sandbox, `HD-YYYYMMDD-0001`, In/In lại) | Cashier | Hoàn thiện BE + FE + Test |
+| **UC06** | Xem báo cáo doanh thu ngày, Lợi nhuận gộp & Chi tiết hóa đơn | Admin *(toàn bộ)*, Cashier *(đơn của mình)* | Hoàn thiện BE + FE + Test |
+| **UC07** | Hủy hóa đơn có lý do & Hoàn kho đúng lô | Admin | Hoàn thiện BE + FE + Test |
+| **UC08** | Kiểm kê điều chỉnh tồn, Xuất hủy hàng hết hạn/hỏng & Thẻ kho | Inventory *(thao tác)*, Admin *(chỉ xem)* | Hoàn thiện BE + FE + Test |
+| **UC09** | Cảnh báo tồn kho thấp & Thiết lập định mức `minStock` | Inventory *(thao tác)*, Admin *(chỉ xem)* | Hoàn thiện BE + FE + Test |
+| **UC10** | Đề xuất nhập hàng từ Quầy đến Kiểm kho & Theo dõi phối hợp | Cashier *(gửi)*, Inventory *(xử lý)*, Admin *(KPI)* | Hoàn thiện BE + FE + Test |
 
 ---
 
-## 4. Đặc tả Chi tiết các Use Case Cốt lõi
+## 4. Đặc tả Chi tiết các Use Case
 
 ### UC01: Quản lý tài khoản nhân viên
-* **Tác nhân chính:** Admin.
-* **Tiền điều kiện:**
-  * Tài khoản Admin gốc đã được khởi tạo bằng script `seedAdmin`.
-  * Admin đã đăng nhập và có JWT Token hợp lệ.
-* **Hậu điều kiện:** Tài khoản mới (`Admin` hoặc `Cashier`) được lưu vào DB với mật khẩu đã mã hóa `bcryptjs` và trạng thái `isActive = true`.
+* **Tác nhân chính:** Admin (tài khoản gốc duy nhất).
+* **Tiền điều kiện:** Admin gốc đã được khởi tạo qua `npm run seed:admin` và đang đăng nhập.
+* **Hậu điều kiện:** Tài khoản mới (`Cashier` hoặc `Inventory`) được tạo với vai trò **cố định** và mật khẩu hash bằng `bcryptjs`; trạng thái khóa/mở khóa hoặc mật khẩu mới được cập nhật cho nhân viên.
 * **Luồng sự kiện chính:**
-  1. Admin gửi yêu cầu tạo tài khoản kèm `username`, `password`, `role` và Header `Authorization: Bearer <token>`.
-  2. Hệ thống xác thực JWT (`verifyToken`), kiểm tra tài khoản Admin còn hoạt động và kiểm tra quyền `isAdmin`.
-  3. Hệ thống kiểm tra tính hợp lệ dữ liệu (`username`, `password` là chuỗi hợp lệ; `role` nằm trong `['Admin', 'Cashier']`).
-  4. Hệ thống băm mật khẩu và lưu tài khoản mới.
+  1. Admin mở tab **Nhân viên**, bấm **Tạo nhân viên mới**, nhập `username`, `password`, chọn `Cashier` hoặc `Inventory` (`POST /api/auth/register`).
+  2. Admin có thể bấm **Khóa / Mở khóa** (`PATCH /api/users/:id`) hoặc **Đặt lại mật khẩu** (`POST /api/users/:id/reset-password`) đối với các tài khoản nhân viên.
 * **Luồng ngoại lệ:**
-  * *E1 (Không phải Admin / Token không hợp lệ):* Trả về HTTP `401` hoặc `403`, từ chối thao tác.
-  * *E2 (Trùng `username`):* Trả về HTTP `409` thông báo tên đăng nhập đã tồn tại.
+  * *E1 (Tạo thêm Admin hoặc chuyển vai trò tài khoản):* Hệ thống từ chối HTTP `400` vì chỉ có duy nhất 1 Admin và vai trò được cố định khi tạo.
+  * *E2 (Khóa tài khoản Admin):* Hệ thống từ chối HTTP `400`.
+  * *E3 (Trùng `username`):* Trả về HTTP `409`.
 
 ---
 
-### UC02: Đăng nhập & Điều hướng phân quyền
-* **Tác nhân chính:** Admin, Cashier.
-* **Tiền điều kiện:** Người dùng có tài khoản hoạt động (`isActive = true`) trong hệ thống.
-* **Hậu điều kiện:** Người dùng nhận được JWT Token (hạn `1d`), được điều hướng vào đúng màn hình theo vai trò (`AdminScreen` hoặc `PosScreen`).
+### UC02: Đăng nhập, Điều hướng & Đổi mật khẩu
+* **Tác nhân chính:** Admin, Cashier, Inventory.
+* **Tiền điều kiện:** Tài khoản tồn tại và `isActive = true`.
+* **Hậu điều kiện:** Nhận JWT Token (`1d`), điều hướng đúng vào `AdminScreen`, `PosScreen` hoặc `InventoryScreen`.
 * **Luồng sự kiện chính:**
-  1. Người dùng nhập `username`, `password` trên màn hình Đăng nhập.
-  2. Hệ thống kiểm tra giới hạn tần suất (Rate Limit) tránh dò mật khẩu.
-  3. Backend xác thực mật khẩu với bản hash trong MongoDB và kiểm tra trạng thái `isActive`.
-  4. Backend trả về `{ token, role, data }`. Frontend lưu `token`, `role` vào `localStorage` và chuyển màn hình.
-  5. Khi bấm **Đăng xuất** (hoặc gặp lỗi `401` hết phiên), Frontend xóa `localStorage` và đưa về màn hình Đăng nhập.
+  1. Người dùng nhập tài khoản và mật khẩu (`POST /api/auth/login`).
+  2. Hệ thống kiểm tra rate limit (`loginRateLimiter`), đối chiếu mật khẩu `bcryptjs` và `isActive`.
+  3. Frontend lưu `token`, `role`, `username` vào `localStorage` và mở giao diện tương ứng.
+  4. Mọi người dùng có thể tự đổi mật khẩu (`POST /api/auth/change-password`, tối thiểu 8 ký tự).
+  5. Mọi API đều qua `verifyToken` kiểm tra lại `isActive` trong DB; nếu bị khóa hoặc hết hạn (`401`), Frontend tự đăng xuất về màn hình Đăng nhập.
 * **Luồng ngoại lệ:**
-  * *E1 (Sai tài khoản hoặc mật khẩu):* Trả về HTTP `401`, hiển thị *"Sai tài khoản hoặc mật khẩu"*.
-  * *E2 (Tài khoản bị khóa):* Trả về HTTP `403`, từ chối đăng nhập.
-  * *E3 (Gửi quá nhiều yêu cầu liên tiếp):* Trả về HTTP `429`, tạm khóa đăng nhập từ IP đó.
+  * *E1 (Sai thông tin):* HTTP `401`.
+  * *E2 (Tài khoản đang bị khóa):* HTTP `403`.
+  * *E3 (Thử sai liên tiếp vượt ngưỡng):* HTTP `429`.
 
 ---
 
-### UC03: Quản lý Danh mục & Sản phẩm
-* **Tác nhân chính:** Admin *(Cashier chỉ được xem danh sách để bán hàng)*.
-* **Tiền điều kiện:** Đã đăng nhập với quyền `Admin` (đối với thao tác Thêm/Sửa).
-* **Hậu điều kiện:** Danh mục hoặc sản phẩm được lưu/cập nhật trong MongoDB; giá bán lẻ là số không âm, mã vạch (`barcode`) là duy nhất.
+### UC03: Quản lý Danh mục, Sản phẩm & Tem mã vạch
+* **Tác nhân chính:** Admin *(Cashier và Inventory được xem danh sách sản phẩm)*.
+* **Tiền điều kiện:** Đã đăng nhập quyền `Admin` khi tạo/sửa danh mục hoặc sản phẩm.
+* **Hậu điều kiện:** Danh mục/sản phẩm lưu hợp lệ với `name` không trùng (không phân biệt hoa/thường), `nameNormalized` không dấu, `barcode` duy nhất (tự sinh EAN-13 hợp lệ nếu bỏ trống) và `minStock` (mặc định `10`).
 * **Luồng sự kiện chính:**
-  1. Admin mở màn hình **Quản lý Hàng hóa**, hệ thống tải danh sách sản phẩm và danh mục.
-  2. Admin bấm **Thêm Sản phẩm**, nhập tên, mã vạch, chọn danh mục, giá bán, ảnh và xác nhận lưu.
-  3. Backend kiểm tra quyền `isAdmin`, xác minh `categoryId` tồn tại, kiểm tra trùng `barcode` và lưu vào DB.
-  4. Frontend đóng modal và làm mới bảng dữ liệu.
+  1. Admin tạo danh mục mới (`POST /api/categories`), thêm/sửa/ẩn-hiện sản phẩm (`POST /api/products`, `PUT /api/products/:id`).
+  2. Admin có thể tìm sản phẩm theo tên tiếng Việt không dấu và lọc theo danh mục.
+  3. Admin bấm **Tem mã vạch** trên từng sản phẩm để hiển thị và in tem EAN-13 qua `jsbarcode` + `react-to-print`.
 * **Luồng ngoại lệ:**
-  * *E1 (Trùng mã vạch):* Trả về HTTP `409` *"Mã vạch sản phẩm đã tồn tại trong hệ thống"*.
-  * *E2 (Danh mục không tồn tại / Thiếu trường bắt buộc):* Trả về HTTP `400` hoặc `404`.
+  * *E1 (Trùng tên danh mục, tên sản phẩm hoặc mã vạch):* Trả về HTTP `409`.
+  * *E2 (Tên < 2 ký tự hoặc giá bán âm):* Trả về HTTP `400`.
 
 ---
 
-### UC04: Nhập kho theo lô & Theo dõi hạn sử dụng (FEFO)
-* **Tác nhân chính:** Admin.
-* **Tiền điều kiện:** Sản phẩm đã tồn tại trong hệ thống; người dùng có quyền `Admin`.
-* **Hậu điều kiện:** Lô hàng mới được tạo trong collection `Inventory` với `batchCode`, `quantity > 0` (số nguyên), `costPrice >= 0` và `expirationDate` hợp lệ.
+### UC04: Nhập kho theo lô & Cảnh báo FEFO
+* **Tác nhân chính:** Inventory *(thao tác nhập kho)*; Admin *(chỉ xem giám sát)*.
+* **Tiền điều kiện:** Sản phẩm đã tồn tại; người thực hiện nhập là `Inventory`.
+* **Hậu điều kiện:** Lô hàng mới lưu vào `Inventory`, đồng thời ghi 1 dòng `IMPORT` vào `InventoryLog` và tự động đóng các `RestockRequest` đang `PENDING` của sản phẩm đó sang `FULFILLED`.
 * **Luồng sự kiện chính:**
-  1. Admin gửi thông tin nhập kho (`productId`, `batchCode`, `quantity`, `costPrice`, `expirationDate`).
-  2. Hệ thống xác minh sản phẩm tồn tại và kiểm tra `expirationDate` (nếu có) không được nằm trong quá khứ.
-  3. Hệ thống lưu lô hàng mới vào DB.
-  4. Khi Admin kiểm tra danh sách FEFO (`GET /api/inventory/fefo?days=30`), hệ thống trả về các lô còn tồn sắp hết hạn theo thứ tự hạn gần nhất trước.
+  1. Kiểm kho bấm **Nhập kho theo lô** (`POST /api/inventory/import`), nhập sản phẩm, mã lô, số lượng (`> 0`), giá vốn (`>= 0`), hạn sử dụng (tùy chọn).
+  2. Hệ thống kiểm tra hạn sử dụng không nằm trong quá khứ, lưu lô hàng và ghi thẻ kho.
+  3. Kiểm kho và Admin xem danh sách lô sắp/đã hết hạn (`GET /api/inventory/fefo?days=7|30|90`) tô màu phân biệt lô đã hết hạn (đỏ) và sắp hết hạn `<= 7` ngày (vàng).
 * **Luồng ngoại lệ:**
-  * *E1 (Số lượng không phải số nguyên dương hoặc giá vốn âm):* Trả về HTTP `400`.
-  * *E2 (Hạn sử dụng đã quá hạn tại thời điểm nhập):* Trả về HTTP `400`, từ chối nhập kho hàng hết hạn.
+  * *E1 (Admin hoặc Cashier gọi API nhập kho):* Trả về HTTP `403`.
+  * *E2 (Hạn sử dụng trong quá khứ):* Trả về HTTP `400`.
 
 ---
 
 ### UC05: Bán hàng tại quầy POS *(Core Transaction)*
-* **Tác nhân chính:** Cashier (hoặc Admin khi thao tác tại quầy).
-* **Tác nhân phụ:** Hệ thống VietQR.
-* **Tiền điều kiện:**
-  * Thu ngân đã đăng nhập (`req.user` hợp lệ).
-  * Trong kho còn đủ lô hàng **chưa hết hạn** cho các mặt hàng trong giỏ.
+* **Tác nhân chính:** Cashier.
+* **Tác nhân phụ:** VietQR / Hệ thống Sandbox QR, System.
+* **Tiền điều kiện:** Thu ngân đã đăng nhập; các sản phẩm trong giỏ còn đủ tồn khả dụng (chưa hết hạn).
 * **Hậu điều kiện:**
-  * Một `Order` (`COMPLETED`) và các `OrderDetail` được tạo thành công trong MongoDB Transaction.
-  * Tồn kho của từng lô bị trừ đúng theo quy tắc FEFO; `OrderDetail.allocations` lưu lại chính xác từng `batchId`, `quantity`, `costPrice` đã trừ.
-  * `lastOrderData` lưu dữ liệu đơn từ server trả về; giỏ hàng hiện tại được làm trống; hỗ trợ in hóa đơn 80mm.
+  * Sinh số hóa đơn tuần tự `HD-YYYYMMDD-0001` (theo `UTC+7`) qua collection `counters` ngay trong Transaction.
+  * Tạo `Order` (`COMPLETED`) và `OrderDetail` kèm `allocations` từng lô đã trừ FEFO.
+  * Với `BANKING`/`MOMO` Sandbox: phiên `PaymentSession` chuyển `PAID` → `CONSUMED`.
 * **Luồng sự kiện chính:**
-  1. Thu ngân chọn sản phẩm từ danh sách để thêm vào giỏ hàng, điều chỉnh số lượng (`<<include>>`).
-  2. Thu ngân chọn phương thức thanh toán: `CASH` (Tiền mặt), `BANKING` (hiển thị VietQR động), hoặc `MOMO` (hiển thị QR tĩnh).
-  3. Thu ngân bấm **Thanh Toán**; Frontend khóa nút bấm để chống gửi trùng, đính kèm `idempotencyKey` và danh sách `[{ productId, quantity }]` gửi lên `POST /api/orders` (`<<include>>`).
-  4. Backend bắt đầu **MongoDB ACID Transaction**:
-     * Lấy `cashierId` trực tiếp từ `req.user.id`.
-     * Truy vấn giá bán lẻ chuẩn từ bảng `Product` (chỉ chấp nhận sản phẩm `isActive = true`), kiểm tra số lượng là số nguyên dương và tự tính `totalAmount`.
-     * Lọc các lô tồn kho khả dụng (`quantity > 0` và chưa hết hạn: `expirationDate > now` ưu tiên xếp trước theo hạn gần nhất, sau đó đến lô không có hạn `expirationDate = null` xếp theo ngày nhập).
-     * Thực hiện trừ tồn từng lô bằng lệnh cập nhật có điều kiện (`quantity >= deduct`) và ghi lại `allocations` vào `OrderDetail`.
-  5. Commit Transaction, trả về HTTP `201` cùng thông tin đơn hàng chuẩn từ server.
-  6. Frontend lưu dữ liệu vào `lastOrderData`, xóa giỏ hàng và bật nút **In Hóa Đơn**.
-  7. *(Mở rộng `<<extend>>`)* Thu ngân bấm **In Hóa Đơn** để xuất mẫu hóa đơn nhiệt qua `react-to-print`.
+  1. *(`UC05a`)* Thu ngân tìm sản phẩm theo tên không dấu, lọc danh mục hoặc bấm **Quét mã** (`F2`) quét barcode bằng camera.
+  2. Thu ngân thêm món vào giỏ (chặn vượt tồn khả dụng; thẻ hết hàng bị khóa), điều chỉnh số lượng.
+  3. *(`UC05b`)* Chọn phương thức thanh toán:
+     * **Tiền mặt (`CASH`):** Nhập hoặc chọn nhanh mệnh giá khách đưa, tính tiền thối (`changeAmount`); khóa nút Thanh toán nếu chưa đủ tiền.
+     * **Ngân hàng (`BANKING`):** Chọn **QR Sandbox** (tạo phiên + quét ĐT mô phỏng xác nhận OTP) hoặc **VietQR thật** (xác nhận đã nhận tiền kèm `paymentRef`).
+     * **Ví MoMo (`MOMO`):** Tạo phiên `PaymentSession` + QR Sandbox qua IP LAN để khách quét xác nhận trên `/momo-sandbox`; POS tự nhận trạng thái `PAID` và hoàn tất đơn.
+  4. Backend chạy Transaction ACID: xác minh giá bán từ DB, trừ lô theo FEFO (lô có HSD gần nhất trước, bỏ qua lô đã hết hạn), tạo số `HD-YYYYMMDD-0001`, lưu `Order` & `OrderDetail`.
+  5. *(`UC05c`)* Thu ngân bấm **In Hóa Đơn** (hoặc vào **Đơn của tôi** `UC05d` chọn ngày `GET /api/orders?mine=true&date=...` và bấm **In lại**) để in hóa đơn nhiệt 80mm.
 * **Luồng ngoại lệ:**
-  * *E1 (Giỏ hàng trống):* Cảnh báo ngay tại FE, không gửi request.
-  * *E2 (Sản phẩm ngừng kinh doanh hoặc không tồn tại):* Abort transaction, trả về HTTP `400`.
-  * *E3 (Hàng hết hạn hoặc tổng tồn khả dụng không đủ):* Abort transaction, rollback toàn bộ thay đổi, trả về thông báo cụ thể món thiếu và số lượng khả dụng còn lại.
-  * *E4 (Thu ngân bấm đúp nút Thanh toán khi mạng chậm):* Chặn ở nút bấm FE; ở BE nếu nhận trùng `idempotencyKey` sẽ trả về đơn đã tạo thay vì tạo đơn thứ hai.
-  * *E5 (Phiên đăng nhập hết hạn `401`):* Giỏ hàng được bảo lưu trong `sessionStorage`, yêu cầu đăng nhập lại.
+  * *E1 (Tồn khả dụng không đủ hoặc sản phẩm hết hạn):* Rollback toàn bộ Transaction, báo rõ món thiếu và số tồn khả dụng.
+  * *E2 (Bấm đúp Thanh toán):* Frontend khóa nút gửi; Backend dùng `idempotencyKey` trả về đúng đơn đã tạo (`200`).
+  * *E3 (Giao dịch Sandbox chưa trả tiền hoặc đã `CONSUMED`):* Chặn tạo đơn (`400`).
 
 ---
 
-### UC06: Xem báo cáo doanh thu ngày & Chi tiết hóa đơn
-* **Tác nhân chính:** Admin *(Cashier chỉ xem được chi tiết hóa đơn do chính mình tạo)*.
-* **Tiền điều kiện:** Đã đăng nhập với quyền phù hợp.
-* **Hậu điều kiện:** Trả về tổng doanh thu, tổng số đơn `COMPLETED` trong ngày theo múi giờ Việt Nam (`Asia/Ho_Chi_Minh`) hoặc chi tiết một hóa đơn.
+### UC06: Báo cáo doanh thu ngày, Lãi gộp & Chi tiết hóa đơn
+* **Tác nhân chính:** Admin *(xem toàn bộ báo cáo)*; Cashier *(chỉ xem đơn của chính mình)*.
 * **Luồng sự kiện chính:**
-  1. Admin truy vấn báo cáo ngày (`GET /api/orders/daily?date=YYYY-MM-DD`).
-  2. Hệ thống tính mốc `00:00:00` đến `23:59:59.999` theo múi giờ `UTC+7` (`Asia/Ho_Chi_Minh`), tổng hợp các đơn `COMPLETED` và trả về kết quả.
-  3. Khi xem chi tiết 1 đơn (`GET /api/orders/:id`), hệ thống kiểm tra quyền sở hữu (Admin xem mọi đơn; Cashier chỉ xem đơn có `cashierId === req.user.id`).
-* **Luồng ngoại lệ:**
-  * *E1 (Định dạng ngày sai hoặc ID không hợp lệ):* Trả về HTTP `400`.
-  * *E2 (Cashier xem đơn của thu ngân khác):* Trả về HTTP `403`.
+  1. Admin mở tab **Báo cáo**, chọn ngày (`GET /api/orders/daily?date=YYYY-MM-DD`).
+  2. Hệ thống tính theo múi giờ `UTC+7`: tổng doanh thu (`COMPLETED`), lợi nhuận gộp (`doanh thu - Σ(allocations.quantity * allocations.costPrice)`), thống kê theo phương thức thanh toán, top 5 sản phẩm bán chạy và thống kê đơn hủy.
+  3. Khi xem chi tiết 1 đơn (`GET /api/orders/:id`), Admin xem mọi đơn; Cashier chỉ xem đơn của mình.
+* **Luồng ngoại lệ:** Cashier/Inventory truy cập `/api/orders/daily` hoặc Cashier xem đơn của thu ngân khác → HTTP `403`.
 
 ---
 
 ### UC07: Hủy hóa đơn & Hoàn kho đúng lô
 * **Tác nhân chính:** Admin.
-* **Tiền điều kiện:** Hóa đơn tồn tại và đang ở trạng thái `COMPLETED`; người thực hiện là `Admin`.
-* **Hậu điều kiện:** Hóa đơn chuyển sang `CANCELLED` (kèm `cancelReason`, `cancelledBy`, `cancelledAt`); toàn bộ số lượng đã bán được hoàn trả về **đúng từng lô (`batchId`)** đã trừ trước đó.
+* **Tiền điều kiện:** Đơn đang ở trạng thái `COMPLETED`.
+* **Hậu điều kiện:** Đơn chuyển `CANCELLED`, ghi nhận `cancelReason`, `cancelledBy`, `cancelledAt`, hoàn đúng số lượng về từng `batchId` trong `allocations`.
 * **Luồng sự kiện chính:**
-  1. Admin gửi yêu cầu `POST /api/orders/:id/cancel` kèm lý do hủy (`cancelReason`).
-  2. Hệ thống mở MongoDB Transaction và cập nhật có điều kiện `{ _id: id, status: 'COMPLETED' }` sang `CANCELLED`.
-  3. Hệ thống đọc mảng `allocations` từ từng `OrderDetail` và cộng hoàn đúng số lượng vào từng `batchId` tương ứng trong `Inventory`.
-  4. Commit Transaction và trả về HTTP `200`.
+  1. Admin mở chi tiết hóa đơn, bấm **Hủy hóa đơn** và nhập lý do (`POST /api/orders/:id/cancel`).
+  2. Hệ thống chạy Transaction cập nhật có điều kiện `{ _id: id, status: 'COMPLETED' }` và hoàn tồn đúng lô.
 * **Luồng ngoại lệ:**
-  * *E1 (Thiếu lý do hủy):* Trả về HTTP `400`.
-  * *E2 (Hóa đơn không tồn tại hoặc đã bị hủy trước đó):* `findOneAndUpdate` trả về `null` -> Abort transaction ngay lập tức, chặn hoàn kho 2 lần.
+  * *E1 (Thiếu lý do hủy):* HTTP `400`.
+  * *E2 (Đơn đã hủy trước đó):* Abort transaction (`400`), chặn hoàn kho 2 lần.
 
 ---
 
-## 5. Phạm vi Ngoài & Hướng phát triển Tương lai (Out of Scope / P1–P3)
+### UC08: Kiểm kê tồn, Xuất hủy & Thẻ kho
+* **Tác nhân chính:** Inventory *(thực hiện)*; Admin *(chỉ xem nhật ký)*.
+* **Luồng sự kiện chính:**
+  1. **Kiểm kê điều chỉnh tồn (`POST /api/inventory/batches/:id/adjust`):** Kiểm kho nhập số lượng thực tế (`>= 0`) và lý do chênh lệch (`>= 3` ký tự); hệ thống cập nhật lô và ghi log `ADJUST`.
+  2. **Xuất hủy lô hàng (`POST /api/inventory/batches/:id/dispose`):** Kiểm kho chọn lô hết hạn hoặc hư hỏng, nhập số lượng xuất hủy và lý do (`>= 3` ký tự); hệ thống giảm tồn và ghi log `DISPOSE`.
+  3. **Thẻ kho (`GET /api/inventory/logs`):** Tra cứu toàn bộ lịch sử biến động (`IMPORT`, `ADJUST`, `DISPOSE`), số lượng trước/sau và nhân viên thực hiện.
 
-Để kiểm soát phạm vi đồ án, các nghiệp vụ sau được định nghĩa ở giai đoạn mở rộng:
-1. **Giao diện quản trị mở rộng (P1):** Giao diện nhập kho/xem cảnh báo FEFO, tạo danh mục, sửa/ẩn sản phẩm, xem lịch sử & hủy đơn, tìm kiếm/quét mã vạch & tính tiền thối tại POS, bước xác nhận *"Đã nhận tiền"* cho đơn chuyển khoản.
-2. **Vận hành cửa hàng (P2):** Quản lý ca làm việc (mở ca, đóng ca, đối soát tiền mặt cuối ca), kiểm kê & điều chỉnh tồn kho, xuất hủy hàng hết hạn/hư hỏng, thẻ kho truy vết lịch sử biến động tồn, trả/đổi hàng một phần.
-3. **Tích hợp & Mở rộng (P3):** Tích hợp thành viên/tích điểm khách hàng (`Customer`), chương trình khuyến mãi/chiết khấu, quản lý nhà cung cấp, Webhook ngân hàng/MoMo tự động xác nhận chuyển khoản, xuất hóa đơn điện tử từ máy tính tiền.
+---
+
+### UC09: Cảnh báo tồn thấp & Định mức `minStock`
+* **Tác nhân chính:** Inventory *(đặt định mức & xử lý)*; Admin *(giám sát)*.
+* **Luồng sự kiện chính:**
+  1. Hệ thống tổng hợp tồn khả dụng chưa hết hạn của từng sản phẩm đang bán và lọc các sản phẩm có `stock <= minStock` (`GET /api/inventory/low-stock`).
+  2. Màn hình Kiểm kho hiển thị banner cảnh báo đỏ/vàng nổi bật ở đầu trang, phân mức `Hết hàng` (`stock = 0`) hoặc `Chạm ngưỡng`, kèm nút **Nhập thêm**.
+  3. Kiểm kho có thể cập nhật `minStock` cho từng sản phẩm (`PATCH /api/inventory/products/:productId/min-stock`).
+
+---
+
+### UC10: Đề xuất nhập hàng từ Quầy đến Kiểm kho
+* **Tác nhân chính:** Cashier *(gửi đề xuất)*, Inventory *(xử lý)*, Admin *(theo dõi KPI)*.
+* **Hậu điều kiện:** Tạo cầu nối khép kín từ thiếu hàng tại quầy → nhập kho → cập nhật sẵn sàng bán lại và đo thời gian đáp ứng trung bình.
+* **Luồng sự kiện chính:**
+  1. Tại màn hình POS, với sản phẩm có `stock <= minStock`, Thu ngân bấm **Báo nhập** (`POST /api/restock-requests`), nhập số lượng đề xuất và ghi chú.
+  2. Màn hình Kiểm kho hiển thị thông báo ở tab **Đề xuất từ Quầy** kèm badge đếm yêu cầu `PENDING`.
+  3. Kiểm kho chọn **Nhập hàng ngay** (`POST /api/restock-requests/:id/fulfill` tạo lô + log `IMPORT`, chuyển trạng thái `FULFILLED` kèm mã lô) hoặc **Từ chối** kèm lý do (`POST /api/restock-requests/:id/reject`).
+  4. Thu ngân xem phản hồi trong **Đề xuất kho** và làm mới tồn để bán tiếp; Admin theo dõi số lượng `Chờ xử lý / Đã đáp ứng / Từ chối` và thời gian xử lý trung bình (`GET /api/restock-requests/summary`).
+* **Luồng ngoại lệ:**
+  * *E1 (Sản phẩm đang có đề xuất `PENDING`):* Chặn gửi trùng (`409`), trên POS hiển thị nhãn `Đã báo kho`.
+  * *E2 (Sai vai trò):* Chỉ `Cashier` được tạo đề xuất (`403` với vai trò khác); chỉ `Inventory` được xử lý/từ chối (`403` với vai trò khác).
+
+---
+
+## 5. Phạm vi Ngoài & Hướng phát triển Tương lai (Out of Scope)
+
+1. Quản lý ca làm việc (mở ca, chốt két tiền mặt cuối ca, bàn giao ca).
+2. Quản lý nhà cung cấp (`Supplier`) và phiếu nhập kho nhiều dòng sản phẩm.
+3. Khách hàng thành viên, tích điểm và chương trình khuyến mãi / chiết khấu theo hóa đơn.
+4. Trả / đổi hàng một phần sau bán hàng.
+5. Webhook ngân hàng / ví điện tử thật tự động đối soát giao dịch và xuất hóa đơn điện tử theo quy định thuế.

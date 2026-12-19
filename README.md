@@ -1,10 +1,10 @@
 # MiniMall Management System (MiniPOS)
 
-Hệ thống quản lý bán hàng và kho cho chuỗi cửa hàng tiện lợi MiniMall, gồm 2 phân hệ:
-- **Backend:** Node.js, Express, MongoDB Atlas (Replica Set cho Transaction ACID), JWT Authentication.
-- **Frontend:** Next.js (App Router), Ant Design, `react-to-print` (in hóa đơn nhiệt 80mm).
+Hệ thống quản lý bán hàng và kho cho cửa hàng tiện lợi MiniMall, phân tách 3 vai trò chuyên biệt (**Admin**, **Thu ngân**, **Kiểm kho**) với giao diện **responsive** trên Desktop, Tablet và Mobile:
+- **Backend:** Node.js (ES Modules), Express 4, Mongoose 8 (MongoDB Atlas Replica Set cho Transaction ACID), JWT Authentication & `bcryptjs`.
+- **Frontend:** Next.js 16 (App Router), React 19, Ant Design 6, `react-to-print` (in hóa đơn & tem mã vạch), `@zxing/browser` (quét mã vạch bằng camera), `jsbarcode` & `qrcode`.
 
-Xem tài liệu phân tích Use Cases tại: [`docs/USE_CASES.md`](docs/USE_CASES.md)
+Xem tài liệu phân tích Use Cases chi tiết tại: [`docs/USE_CASES.md`](docs/USE_CASES.md)
 
 ---
 
@@ -13,31 +13,101 @@ Xem tài liệu phân tích Use Cases tại: [`docs/USE_CASES.md`](docs/USE_CASE
 ```text
 .
 ├── backend/
-│   ├── config/              # Kết nối MongoDB
-│   ├── controllers/         # Xử lý nghiệp vụ Auth, Danh mục, Sản phẩm, Kho FEFO, Đơn hàng
-│   ├── middleware/          # verifyToken (check JWT + isActive), isAdmin, loginRateLimiter
-│   ├── models/              # Schema Mongoose (User, Category, Product, Inventory, Order, OrderDetail)
-│   ├── routes/              # Định tuyến API có phân quyền
-│   ├── scripts/             # Script khởi tạo tài khoản Admin gốc (seedAdmin.js)
-│   ├── test/                # Kịch bản kiểm thử tự động (test-auth, test-api, test-order)
+│   ├── config/
+│   │   └── db.js                      # Kết nối MongoDB Atlas
+│   ├── controllers/
+│   │   ├── authController.js          # Đăng nhập, tạo nhân viên (Cashier/Inventory), đổi mật khẩu
+│   │   ├── category.controller.js     # Quản lý danh mục (chống trùng tên)
+│   │   ├── inventory.controller.js    # Nhập lô, FEFO, cảnh báo tồn thấp, kiểm kê, xuất hủy, thẻ kho
+│   │   ├── order.controller.js        # Bán hàng ACID + FEFO, counter HD-YYYYMMDD-0001, báo cáo, hủy đơn
+│   │   ├── payment.controller.js      # Phiên thanh toán MoMo & Banking Sandbox qua LAN/QR
+│   │   ├── product.controller.js      # Sản phẩm, tự sinh EAN-13, tìm kiếm tiếng Việt không dấu
+│   │   ├── restock.controller.js      # Luồng đề xuất nhập hàng Quầy (Cashier) <-> Kiểm kho <-> Admin
+│   │   └── user.controller.js         # Danh sách nhân viên, khóa/mở khóa, reset mật khẩu
+│   ├── middleware/
+│   │   └── authMiddleware.js          # verifyToken (JWT + isActive), isAdmin, isCashier, isInventory, loginRateLimiter
+│   ├── models/
+│   │   ├── User.js
+│   │   ├── category.model.js
+│   │   ├── counter.model.js
+│   │   ├── inventory.model.js
+│   │   ├── inventoryLog.model.js
+│   │   ├── order.model.js
+│   │   ├── orderDetail.model.js
+│   │   ├── paymentSession.model.js
+│   │   ├── product.model.js
+│   │   └── restockRequest.model.js
+│   ├── routes/                        # authRoutes, user, category, product, inventory, order, payment, restock
+│   ├── scripts/
+│   │   ├── seedAdmin.js               # Khởi tạo tài khoản Admin gốc duy nhất
+│   │   └── seedCatalog.js             # Seed 6 danh mục, 29 sản phẩm mẫu & tồn kho ban đầu
+│   ├── test/
+│   │   ├── test-api.js                # Test danh mục, sản phẩm, EAN-13, tìm kiếm không dấu
+│   │   ├── test-auth.js               # Test JWT, khóa user, cố định vai trò, tách quyền Admin/Inventory/Cashier
+│   │   ├── test-order.js              # Test FEFO, Transaction, Idempotency, Hủy đơn, Kiểm kho, Số hóa đơn HD-...
+│   │   ├── test-payment.js            # Test MoMo & Banking Sandbox QR
+│   │   └── test-restock.js            # Test luồng ánh xạ 3 actor: Cashier -> Inventory -> Admin
+│   ├── utils/
+│   │   ├── barcode.js                 # Sinh & kiểm tra checksum mã vạch EAN-13
+│   │   └── text.js                    # Chuẩn hóa chuỗi tiếng Việt không dấu phục vụ tìm kiếm
 │   ├── .env.example
 │   ├── package.json
 │   └── server.js
 ├── frontend/
-│   ├── app/                 # Next.js App Router (layout.js, page.js phân quyền & logout)
-│   ├── components/          # LoginScreen, AdminScreen, PosScreen (POS + QR + In hóa đơn)
+│   ├── app/
+│   │   ├── momo-sandbox/page.js       # Trang web thanh toán mô phỏng MoMo/Banking khi quét QR từ điện thoại
+│   │   ├── layout.js
+│   │   └── page.js                    # Điều hướng theo vai trò (Admin / Cashier / Inventory)
+│   ├── components/
+│   │   ├── AdminScreen.jsx            # Giao diện Quản trị (Hàng hóa, Danh mục, Giám sát kho, Nhân viên, Báo cáo)
+│   │   ├── BarcodeLabelModal.jsx      # Tạo & in tem mã vạch EAN-13 cho sản phẩm
+│   │   ├── CameraScannerModal.jsx     # Quét mã vạch bằng camera thiết bị
+│   │   ├── CategoriesTab.jsx          # Quản lý danh mục
+│   │   ├── ChangePasswordModal.jsx    # Đổi mật khẩu dùng chung cho cả 3 actor
+│   │   ├── InventoryScreen.jsx        # Giao diện riêng cho Kiểm kho (Đề xuất quầy, Tồn thấp, Nhập/Kiểm kê/Xuất hủy, Thẻ kho)
+│   │   ├── InventoryTab.jsx           # Giao diện giám sát kho chỉ xem dành cho Admin + KPI phối hợp Quầy-Kho
+│   │   ├── LoginScreen.jsx            # Màn hình đăng nhập
+│   │   ├── PosScreen.jsx              # Màn hình Thu ngân (Tìm không dấu, Quét mã, Giỏ hàng, QR/Tiền thối, Đơn của tôi, In lại, Báo nhập)
+│   │   ├── ReportsTab.jsx             # Báo cáo doanh thu, lãi gộp, top sản phẩm, chi tiết & hủy hóa đơn
+│   │   └── UsersTab.jsx               # Quản lý nhân viên (vai trò cố định khi tạo, không khóa Admin)
+│   ├── lib/
+│   │   └── api.js                     # Cấu hình API base & Authorization header
+│   ├── .env.example
+│   ├── next.config.mjs
 │   └── package.json
 ├── docs/
-│   └── USE_CASES.md         # Tài liệu đặc tả Use Case & Sơ đồ Mermaid
+│   └── USE_CASES.md                   # Tài liệu đặc tả Use Case & Sơ đồ Mermaid
 ├── .gitignore
 └── README.md
 ```
 
 ---
 
+## Tính năng nổi bật theo 3 tác nhân (Actors)
+
+1. **Quản trị viên (`Admin` — duy nhất 1 tài khoản, không thể khóa):**
+   - Quản lý danh mục và sản phẩm (tự sinh mã vạch chuẩn EAN-13 nếu bỏ trống, chống trùng tên/mã vạch, bật/ẩn sản phẩm, in tem mã vạch).
+   - Quản lý tài khoản nhân viên (`Thu ngân` và `Kiểm kho`), cố định vai trò ngay khi tạo, khóa/mở khóa và đặt lại mật khẩu cho nhân viên.
+   - Giám sát kho (chế độ chỉ xem): theo dõi tổng tồn, sản phẩm dưới định mức, lô sắp hết hạn FEFO, nhật ký thẻ kho và hiệu suất phối hợp `Thu ngân ↔ Kiểm kho`.
+   - Xem báo cáo doanh thu, lợi nhuận gộp (tính theo giá vốn từng lô đã xuất), phân tích phương thức thanh toán, top sản phẩm và hủy hóa đơn hoàn kho đúng lô.
+
+2. **Thu ngân (`Cashier` — bán hàng quầy POS):**
+   - Tìm kiếm sản phẩm tiếng Việt không dấu (VD: gõ `dau` tìm ra *Dầu Gội*, *Dầu Ăn*...), lọc theo danh mục hoặc bấm **Quét mã** (phím tắt `F2`) dùng camera thiết bị.
+   - Giỏ hàng bảo lưu qua `sessionStorage`, chặn thêm vượt tồn khả dụng, khóa nút và dùng `idempotencyKey` chống bấm đúp thanh toán.
+   - Thanh toán **Tiền mặt** (gợi ý mệnh giá & tính tiền thối), **Ngân hàng** (`VietQR` hoặc `QR Sandbox`), và **Ví MoMo** (`QR Sandbox` quét trên điện thoại cùng Wi-Fi).
+   - Sinh số hóa đơn tuần tự `HD-YYYYMMDD-0001`, xem danh sách **Đơn của tôi** theo ngày và **In lại** hóa đơn nhiệt 80mm.
+   - Gửi yêu cầu **Báo nhập** trực tiếp tới Kiểm kho khi sản phẩm tại quầy chạm ngưỡng hoặc hết hàng, và theo dõi phản hồi ở mục **Đề xuất kho**.
+
+3. **Kiểm kho (`Inventory` — vận hành kho hàng):**
+   - Nhận cảnh báo tự động khi có sản phẩm chạm/dưới định mức `minStock` (mặc định `10`) hoặc có **Đề xuất từ Quầy** do Thu ngân gửi.
+   - Xử lý đề xuất từ quầy (**Nhập hàng ngay** tạo lô + tự đóng yêu cầu, hoặc **Từ chối** kèm lý do).
+   - Thực hiện toàn bộ nghiệp vụ kho: **Nhập kho theo lô** (chặn lô đã hết hạn), **Kiểm kê điều chỉnh tồn** có lý do, **Xuất hủy** hàng hết hạn/hư hỏng, thiết lập **Định mức tồn tối thiểu**, và tra cứu **Thẻ kho**.
+
+---
+
 ## Hướng dẫn cài đặt và chạy ở Local
 
-> **Lưu ý MongoDB:** Chức năng tạo đơn hàng và hủy đơn sử dụng MongoDB Multi-Document Transaction nên yêu cầu kết nối tới **MongoDB Atlas** hoặc **MongoDB Replica Set** (và nhớ thêm IP của máy vào Network Access / IP Whitelist trên Atlas).
+> **Lưu ý MongoDB:** Chức năng tạo đơn hàng và hủy đơn sử dụng MongoDB Multi-Document Transaction nên yêu cầu kết nối tới **MongoDB Atlas** hoặc **MongoDB Replica Set** (thêm IP máy vào Network Access trên Atlas).
 
 ### Bước 1: Cài đặt & chạy Backend
 
@@ -46,20 +116,27 @@ cd backend
 npm install
 ```
 
-Tạo file `backend/.env` (copy từ `backend/.env.example`):
+Tạo file `backend/.env` (dựa theo `backend/.env.example`). Có thể sinh chuỗi `JWT_SECRET` ngẫu nhiên bằng lệnh:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Nội dung mẫu `backend/.env`:
 
 ```env
 PORT=5000
 MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/minipos?retryWrites=true&w=majority
-JWT_SECRET=minipos_super_secret_jwt_key_2026
+JWT_SECRET=<chuoi_ngau_nhien_64_ky_tu_hex>
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=123
 ```
 
-Khởi tạo tài khoản **Admin** đầu tiên vào Database:
+Khởi tạo tài khoản **Admin** gốc và dữ liệu danh mục/sản phẩm/tồn kho mẫu:
 
 ```bash
 npm run seed:admin
+npm run seed:catalog
 ```
 
 Khởi động máy chủ Backend (mặc định tại `http://127.0.0.1:5000`):
@@ -68,14 +145,14 @@ Khởi động máy chủ Backend (mặc định tại `http://127.0.0.1:5000`):
 npm run dev
 ```
 
-*(Tùy chọn)* Chạy kiểm thử tự động Backend ở một terminal khác (khi server đang chạy):
+*(Tùy chọn)* Chạy toàn bộ 5 bộ kiểm thử tự động ở một terminal khác (khi Backend đang chạy):
 
 ```bash
 cd backend
-npm run test:auth
-npm run test:catalog
-npm run test:order
+npm test
 ```
+
+Hoặc chạy riêng từng kịch bản: `npm run test:catalog`, `npm run test:order`, `npm run test:auth`, `npm run test:payment`, `npm run test:restock`.
 
 ---
 
@@ -86,15 +163,39 @@ Mở một terminal mới tại thư mục gốc dự án:
 ```bash
 cd frontend
 npm install
+```
+
+Tạo file `frontend/.env.local` (copy từ `frontend/.env.example`):
+
+```env
+NEXT_PUBLIC_VIETQR_BANK=970436
+NEXT_PUBLIC_VIETQR_ACCOUNT=123456789
+NEXT_PUBLIC_VIETQR_NAME=MINIPOS STORE
+```
+
+*(Tùy chọn)* Nếu Backend chạy ở máy chủ hoặc cổng khác, thêm `NEXT_PUBLIC_API_URL=http://<host>:5000/api` vào `frontend/.env.local` (mặc định tự nhận theo hostname hiện tại ở cổng `5000`).
+
+Khởi động Frontend:
+
+```bash
 npm run dev
 ```
 
-Truy cập giao diện tại: **http://localhost:3000**
+Truy cập giao diện tại: **http://localhost:3000** (hoặc `http://<IP-LAN>:3000` khi demo quét QR Sandbox từ điện thoại cùng Wi-Fi).
+
+Kiểm tra build production:
+
+```bash
+npm run build
+```
 
 ---
 
 ## Tài khoản kiểm thử mặc định
 
-Sau khi chạy `npm run seed:admin`:
-- **Admin:** `username: admin` / `password: 123` (vào màn hình Quản lý Hàng hóa).
-- **Cashier:** Tạo tài khoản nhân viên thu ngân mới bằng API `POST /api/auth/register` (sử dụng JWT Token của Admin) hoặc chạy `npm run test:auth` để tự động tạo tài khoản mẫu `cashier` / `123` (vào màn hình Thu ngân POS).
+Sau khi chạy `npm run seed:admin` và `npm test`:
+- **Admin:** `username: admin` / `password: 123` → Màn hình Quản trị (`AdminScreen`).
+- **Thu ngân (Cashier):** `username: cashier` / `password: 12345678` → Màn hình Bán hàng (`PosScreen`).
+- **Kiểm kho (Inventory):** `username: inventory` / `password: 12345678` → Màn hình Kiểm kho (`InventoryScreen`).
+
+Admin cũng có thể tạo thêm tài khoản `Thu ngân` hoặc `Kiểm kho` mới trong tab **Nhân viên** của `AdminScreen`.

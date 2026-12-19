@@ -84,6 +84,119 @@ const runAuthTests = async () => {
     }
 
     console.log('\n------------------------------------------------------------');
+    console.log('>>> Bước 5: Kiểm tra quản lý nhân viên (/api/users) & khóa tài khoản...');
+    const usersRes = await fetch(`${BASE_URL}/users`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const usersData = await usersRes.json();
+    const cashierUser = usersData.data?.find((u) => u.username === 'cashier');
+    const adminUser = usersData.data?.find((u) => u.username === 'admin');
+
+    if (
+      usersRes.status !== 200 ||
+      !cashierUser ||
+      !adminUser ||
+      usersData.data.some((u) => u.password !== undefined)
+    ) {
+      console.log('Kết quả: [THẤT BẠI] Danh sách /api/users không hợp lệ hoặc bị lộ password');
+      return;
+    }
+    console.log('Kết quả: [ĐẠT] GET /api/users trả về danh sách sạch (không lộ password)');
+
+    const selfLockRes = await fetch(`${BASE_URL}/users/${adminUser._id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ isActive: false }),
+    });
+    if (selfLockRes.status !== 400) {
+      console.log(`Kết quả: [THẤT BẠI] Không chặn tự khóa Admin (HTTP ${selfLockRes.status})`);
+      return;
+    }
+    console.log('Kết quả: [ĐẠT] Đã chặn Admin tự khóa/hạ quyền chính mình (HTTP 400)');
+
+    const lockCashierRes = await fetch(`${BASE_URL}/users/${cashierUser._id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ isActive: false }),
+    });
+    if (lockCashierRes.status !== 200) {
+      console.log('Kết quả: [THẤT BẠI] Không khóa được tài khoản Cashier');
+      return;
+    }
+
+    const blockedCallRes = await fetch(`${BASE_URL}/products`, {
+      headers: { Authorization: `Bearer ${cashierToken}` },
+    });
+    const blockedCallData = await blockedCallRes.json();
+    if (blockedCallRes.status !== 401) {
+      console.log(`Kết quả: [THẤT BẠI] Token của user bị khóa vẫn truy cập được! HTTP ${blockedCallRes.status}`);
+      return;
+    }
+    console.log(`Kết quả: [ĐẠT] Cashier bị khóa gọi API bằng token cũ bị chặn ngay 401 ("${blockedCallData.message}")`);
+
+    await fetch(`${BASE_URL}/users/${cashierUser._id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ isActive: true }),
+    });
+
+    const resetRes = await fetch(`${BASE_URL}/users/${cashierUser._id}/reset-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ newPassword: 'newpassword123' }),
+    });
+    if (resetRes.status !== 200) {
+      console.log('Kết quả: [THẤT BẠI] Reset password thất bại');
+      return;
+    }
+
+    const cashierNewLoginRes = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'cashier', password: 'newpassword123' }),
+    });
+    const cashierNewLoginData = await cashierNewLoginRes.json();
+    if (cashierNewLoginRes.status !== 200) {
+      console.log('Kết quả: [THẤT BẠI] Đăng nhập lại sau reset password thất bại');
+      return;
+    }
+
+    const changePwRes = await fetch(`${BASE_URL}/auth/change-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${cashierNewLoginData.token}`,
+      },
+      body: JSON.stringify({ oldPassword: 'newpassword123', newPassword: 'cashierpass99' }),
+    });
+    if (changePwRes.status !== 200) {
+      console.log('Kết quả: [THẤT BẠI] Đổi mật khẩu thất bại');
+      return;
+    }
+
+    await fetch(`${BASE_URL}/users/${cashierUser._id}/reset-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ newPassword: '12345678' }),
+    });
+    console.log('Kết quả: [ĐẠT] Reset password & change-password hoạt động chính xác');
+
+    console.log('\n------------------------------------------------------------');
     console.log('   TẤT CẢ CÁC BƯỚC KIỂM THỬ AUTH & PHÂN QUYỀN ĐỀU ĐẠT!');
     console.log('------------------------------------------------------------');
   } catch (error) {

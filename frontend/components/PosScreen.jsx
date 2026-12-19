@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import { Radio, Modal, InputNumber, Button, message } from 'antd';
+import ChangePasswordModal from '@/components/ChangePasswordModal';
 
 const API_BASE = 'http://127.0.0.1:5000/api';
 const CART_STORAGE_KEY = 'minipos_cart';
@@ -164,6 +165,7 @@ export default function PosScreen({ onUnauthorized }) {
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [confirmPaymentOpen, setConfirmPaymentOpen] = useState(false);
   const [amountReceived, setAmountReceived] = useState(null);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const componentRef = useRef(null);
   const [messageApi, contextHolder] = message.useMessage();
 
@@ -411,7 +413,19 @@ export default function PosScreen({ onUnauthorized }) {
     <div style={{ display: 'flex', height: '100vh', fontFamily: 'sans-serif' }}>
       {contextHolder}
       <div style={{ flex: 6, padding: '20px', backgroundColor: '#f0f2f5', overflowY: 'auto' }}>
-        <h2>Màn hình Thu ngân (POS)</h2>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '12px',
+          }}
+        >
+          <h2 style={{ margin: 0 }}>Màn hình Thu ngân (POS)</h2>
+          <Button size="small" onClick={() => setChangePasswordOpen(true)}>
+            Đổi mật khẩu
+          </Button>
+        </div>
         <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap' }}>
           {products.length === 0 ? <p>Đang tải dữ liệu sản phẩm...</p> : null}
           {products.map((product) => {
@@ -756,6 +770,12 @@ export default function PosScreen({ onUnauthorized }) {
           </p>
         )}
       </Modal>
+
+      <ChangePasswordModal
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+        onUnauthorized={onUnauthorized}
+      />
 
       <div style={{ display: 'none' }}>
         <ReceiptTemplate ref={componentRef} orderData={lastOrderData} />

@@ -9,9 +9,12 @@ import {
   Input,
   InputNumber,
   Select,
+  Tabs,
   message,
   Typography,
 } from 'antd';
+import UsersTab from '@/components/UsersTab';
+import ChangePasswordModal from '@/components/ChangePasswordModal';
 
 const { Title } = Typography;
 const API_BASE = 'http://127.0.0.1:5000/api';
@@ -21,6 +24,7 @@ export default function AdminScreen({ onUnauthorized }) {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
@@ -180,24 +184,10 @@ export default function AdminScreen({ onUnauthorized }) {
     },
   ];
 
-  return (
-    <div style={{ padding: '24px', backgroundColor: '#fff', minHeight: '100vh' }}>
-      {contextHolder}
-
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '24px',
-          paddingBottom: '16px',
-          borderBottom: '1px solid #f0f0f0',
-        }}
-      >
-        <Title level={3} style={{ margin: 0 }}>
-          Quản lý Hàng hóa
-        </Title>
-        <Button type="primary" size="large" onClick={handleOpenModal}>
+  const productTabContent = (
+    <>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
+        <Button type="primary" onClick={handleOpenModal}>
           Thêm Sản phẩm
         </Button>
       </div>
@@ -209,6 +199,52 @@ export default function AdminScreen({ onUnauthorized }) {
         loading={loading}
         pagination={{ pageSize: 8 }}
         bordered
+      />
+    </>
+  );
+
+  const tabItems = [
+    {
+      key: 'products',
+      label: 'Hàng hóa',
+      children: productTabContent,
+    },
+    {
+      key: 'users',
+      label: 'Nhân viên',
+      children: <UsersTab onUnauthorized={onUnauthorized} />,
+    },
+  ];
+
+  return (
+    <div style={{ padding: '24px', backgroundColor: '#fff', minHeight: '100vh' }}>
+      {contextHolder}
+
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '16px',
+          paddingBottom: '12px',
+          paddingRight: '120px',
+          borderBottom: '1px solid #f0f0f0',
+        }}
+      >
+        <Title level={3} style={{ margin: 0 }}>
+          Quản trị Hệ thống MiniPOS
+        </Title>
+        <Button onClick={() => setChangePasswordOpen(true)}>
+          Đổi mật khẩu
+        </Button>
+      </div>
+
+      <Tabs defaultActiveKey="products" items={tabItems} />
+
+      <ChangePasswordModal
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+        onUnauthorized={onUnauthorized}
       />
 
       <Modal

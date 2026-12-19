@@ -10,11 +10,15 @@ import {
   InputNumber,
   Select,
   Tabs,
+  Tag,
+  Space,
   message,
   Typography,
 } from 'antd';
 import UsersTab from '@/components/UsersTab';
 import ReportsTab from '@/components/ReportsTab';
+import InventoryTab from '@/components/InventoryTab';
+import CategoriesTab from '@/components/CategoriesTab';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 
 const { Title } = Typography;
@@ -25,6 +29,7 @@ export default function AdminScreen({ onUnauthorized }) {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm();
@@ -41,7 +46,7 @@ export default function AdminScreen({ onUnauthorized }) {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE}/products`, {
+      const response = await fetch(`${API_BASE}/products?includeInactive=true`, {
         headers: getAuthHeaders(),
       });
       if (response.status === 401) {
@@ -87,12 +92,54 @@ export default function AdminScreen({ onUnauthorized }) {
   }, [fetchProducts, fetchCategories]);
 
   const handleOpenModal = () => {
+    setEditingProduct(null);
+    form.resetFields();
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEditModal = (product) => {
+    setEditingProduct(product);
+    form.setFieldsValue({
+      name: product.name,
+      barcode: product.barcode,
+      categoryId: product.categoryId?._id || product.categoryId,
+      retailPrice: product.retailPrice,
+      imageUrl: product.imageUrl || '',
+    });
     setIsModalOpen(true);
   };
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
+    setEditingProduct(null);
     form.resetFields();
+  };
+
+  const handleToggleProductActive = async (product) => {
+    try {
+      const response = await fetch(`${API_BASE}/products/${product._id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ isActive: !product.isActive }),
+      });
+
+      if (response.status === 401) {
+        if (onUnauthorized) onUnauthorized();
+        return;
+      }
+
+      const result = await response.json();
+      if (response.ok && result.success) {
+        messageApi.success(
+          !product.isActive ? 'Đã hiện sản phẩm trở lại!' : 'Đã ẩn sản phẩm!'
+        );
+        fetchProducts();
+      } else {
+        messageApi.error(result.message || 'Cập nhật trạng thái sản phẩm thất bại!');
+      }
+    } catch {
+      messageApi.error('Lỗi kết nối máy chủ khi cập nhật sản phẩm!');
+    }
   };
 
   const handleFinish = async (values) => {
@@ -106,8 +153,13 @@ export default function AdminScreen({ onUnauthorized }) {
         categoryId: values.categoryId,
       };
 
-      const response = await fetch(`${API_BASE}/products`, {
-        method: 'POST',
+      const isEdit = Boolean(editingProduct);
+      const url = isEdit
+        ? `${API_BASE}/products/${editingProduct._id}`
+        : `${API_BASE}/products`;
+
+      const response = await fetch(url, {
+        method: isEdit ? 'PUT' : 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify(payload),
       });
@@ -120,14 +172,16 @@ export default function AdminScreen({ onUnauthorized }) {
       const result = await response.json();
 
       if (response.ok && result.success) {
-        messageApi.success('Thêm sản phẩm mới thành công!');
+        messageApi.success(
+          isEdit ? 'Cập nhật sản phẩm thành công!' : 'Thêm sản phẩm mới thành công!'
+        );
         handleCloseModal();
         fetchProducts();
       } else {
-        messageApi.error(result.message || 'Thêm sản phẩm thất bại!');
+        messageApi.error(result.message || 'Lưu sản phẩm thất bại!');
       }
     } catch (error) {
-      messageApi.error('Lỗi kết nối máy chủ khi thêm sản phẩm!');
+      messageApi.error('Lỗi kết nối máy chủ khi lưu sản phẩm!');
     } finally {
       setSubmitting(false);
     }
@@ -183,6 +237,34 @@ export default function AdminScreen({ onUnauthorized }) {
       align: 'right',
       render: (price) => `${Number(price || 0).toLocaleString('vi-VN')} đ`,
     },
+    {
+      title: 'Trạng thái',
+      dataIndex: 'isActive',
+      key: 'isActive',
+      render: (isActive) => (
+        <Tag color={isActive ? 'green' : 'default'}>
+          {isActive ? 'Đang bán' : 'Đã ẩn'}
+        </Tag>
+      ),
+    },
+    {
+      title: 'Hành động',
+      key: 'actions',
+      render: (_, record) => (
+        <Space size="small">
+          <Button size="small" onClick={() => handleOpenEditModal(record)}>
+            Sửa
+          </Button>
+          <Button
+            size="small"
+            danger={record.isActive}
+            onClick={() => handleToggleProductActive(record)}
+          >
+            {record.isActive ? 'Ẩn' : 'Hiện'}
+          </Button>
+        </Space>
+      ),
+    },
   ];
 
   const productTabContent = (
@@ -209,6 +291,22 @@ export default function AdminScreen({ onUnauthorized }) {
       key: 'products',
       label: 'Hàng hóa',
       children: productTabContent,
+    },
+    {
+      key: 'categories',
+      label: 'Danh mục',
+      children: (
+        <CategoriesTab
+          categories={categories}
+          onRefresh={fetchCategories}
+          onUnauthorized={onUnauthorized}
+        />
+      ),
+    },
+    {
+      key: 'inventory',
+      label: 'Kho & FEFO',
+      children: <InventoryTab products={products} onUnauthorized={onUnauthorized} />,
     },
     {
       key: 'users',
@@ -254,7 +352,7 @@ export default function AdminScreen({ onUnauthorized }) {
       />
 
       <Modal
-        title="Thêm Sản phẩm Mới"
+        title={editingProduct ? 'Cập nhật Sản phẩm' : 'Thêm Sản phẩm Mới'}
         open={isModalOpen}
         onCancel={handleCloseModal}
         footer={null}

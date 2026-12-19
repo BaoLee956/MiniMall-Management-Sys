@@ -222,6 +222,24 @@ const runOrderTests = async () => {
       return;
     }
 
+    console.log('>>> Bước 9: Kiểm tra báo cáo ngày mở rộng (GET /orders/daily)...');
+    const dailyRes = await fetch(`${BASE_URL}/orders/daily`, { headers });
+    const dailyData = await dailyRes.json();
+    if (
+      dailyRes.status === 200 &&
+      typeof dailyData.data?.grossProfit === 'number' &&
+      Array.isArray(dailyData.data?.byPaymentMethod) &&
+      Array.isArray(dailyData.data?.topProducts) &&
+      typeof dailyData.data?.cancelled?.count === 'number'
+    ) {
+      console.log(
+        `Kết quả: ✔ [ĐẠT] Báo cáo ngày hợp lệ (Doanh thu=${dailyData.data.totalRevenue}, Lãi gộp=${dailyData.data.grossProfit}, Đã hủy=${dailyData.data.cancelled.count})`
+      );
+    } else {
+      console.log('Kết quả: ✖ [THẤT BẠI] Báo cáo ngày thiếu trường mở rộng', dailyData);
+      return;
+    }
+
     console.log('\n======================================================================');
     console.log('   TẤT CẢ CÁC BƯỚC KIỂM THỬ BACKEND P0 ĐỀU THÀNH CÔNG!');
     console.log('======================================================================');

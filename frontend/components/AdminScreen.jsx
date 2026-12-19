@@ -14,6 +14,7 @@ import {
   Typography,
 } from 'antd';
 import UsersTab from '@/components/UsersTab';
+import ReportsTab from '@/components/ReportsTab';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 
 const { Title } = Typography;
@@ -213,6 +214,11 @@ export default function AdminScreen({ onUnauthorized }) {
       key: 'users',
       label: 'Nhân viên',
       children: <UsersTab onUnauthorized={onUnauthorized} />,
+    },
+    {
+      key: 'reports',
+      label: 'Báo cáo',
+      children: <ReportsTab onUnauthorized={onUnauthorized} />,
     },
   ];
 

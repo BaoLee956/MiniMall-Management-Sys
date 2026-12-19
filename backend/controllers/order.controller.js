@@ -284,19 +284,125 @@ export const getDailyOrders = async (req, res) => {
       });
     }
 
+    const dateRangeFilter = { $gte: startOfDay, $lte: endOfDay };
+
     const orders = await Order.find({
-      createdAt: { $gte: startOfDay, $lte: endOfDay },
+      createdAt: dateRangeFilter,
       status: 'COMPLETED',
     })
       .populate('cashierId', 'username role')
       .sort({ createdAt: -1 });
 
+    const [orderStats] = await Order.aggregate([
+      { $match: { createdAt: dateRangeFilter } },
+      {
+        $facet: {
+          byPaymentMethod: [
+            { $match: { status: 'COMPLETED' } },
+            {
+              $group: {
+                _id: '$paymentMethod',
+                orders: { $sum: 1 },
+                amount: { $sum: '$totalAmount' },
+              },
+            },
+            { $project: { _id: 0, method: '$_id', orders: 1, amount: 1 } },
+            { $sort: { amount: -1 } },
+          ],
+          cancelledStats: [
+            { $match: { status: 'CANCELLED' } },
+            {
+              $group: {
+                _id: null,
+                count: { $sum: 1 },
+                amount: { $sum: '$totalAmount' },
+              },
+            },
+          ],
+        },
+      },
+    ]);
+
+    const completedOrderIds = orders.map((o) => o._id);
+    let totalCost = 0;
+    let topProducts = [];
+
+    if (completedOrderIds.length > 0) {
+      const [detailStats] = await OrderDetail.aggregate([
+        { $match: { orderId: { $in: completedOrderIds } } },
+        {
+          $facet: {
+            costSummary: [
+              { $unwind: '$allocations' },
+              {
+                $group: {
+                  _id: null,
+                  totalCost: {
+                    $sum: {
+                      $multiply: ['$allocations.quantity', '$allocations.costPrice'],
+                    },
+                  },
+                },
+              },
+            ],
+            topProducts: [
+              {
+                $group: {
+                  _id: '$productId',
+                  quantity: { $sum: '$quantity' },
+                  revenue: { $sum: '$subTotal' },
+                },
+              },
+              { $sort: { quantity: -1, revenue: -1 } },
+              { $limit: 5 },
+              {
+                $lookup: {
+                  from: 'products',
+                  localField: '_id',
+                  foreignField: '_id',
+                  as: 'product',
+                },
+              },
+              { $unwind: { path: '$product', preserveNullAndEmptyArrays: true } },
+              {
+                $project: {
+                  _id: 0,
+                  name: { $ifNull: ['$product.name', 'Sản phẩm'] },
+                  quantity: 1,
+                  revenue: 1,
+                },
+              },
+            ],
+          },
+        },
+      ]);
+
+      totalCost = detailStats?.costSummary?.[0]?.totalCost || 0;
+      topProducts = detailStats?.topProducts || [];
+    }
+
     const totalRevenue = orders.reduce((sum, o) => sum + o.totalAmount, 0);
+    const grossProfit = totalRevenue - totalCost;
+    const byPaymentMethod = orderStats?.byPaymentMethod || [];
+    const cancelledRaw = orderStats?.cancelledStats?.[0];
+    const cancelled = {
+      count: cancelledRaw?.count || 0,
+      amount: cancelledRaw?.amount || 0,
+    };
 
     return res.status(200).json({
       success: true,
       message: `Danh sách hóa đơn ngày ${dateStr}`,
-      data: { date: dateStr, totalRevenue, totalOrders: orders.length, orders },
+      data: {
+        date: dateStr,
+        totalRevenue,
+        grossProfit,
+        totalOrders: orders.length,
+        byPaymentMethod,
+        topProducts,
+        cancelled,
+        orders,
+      },
     });
   } catch (error) {
     return res.status(500).json({

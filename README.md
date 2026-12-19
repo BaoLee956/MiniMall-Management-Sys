@@ -146,14 +146,14 @@ Khởi động máy chủ Backend (mặc định tại `http://127.0.0.1:5000`):
 npm run dev
 ```
 
-*(Tùy chọn)* Chạy bộ kiểm thử tự động (Jest + Supertest). Không cần Backend đang chạy và không cần Atlas: test tự dựng MongoDB replica set trong bộ nhớ (lần đầu sẽ tải binary MongoDB):
+*(Tùy chọn)* Chạy bộ kiểm thử tự động (Vitest + Supertest). Không cần Backend đang chạy và không cần Atlas: test tự dựng MongoDB replica set trong bộ nhớ (lần đầu sẽ tải binary MongoDB):
 
 ```bash
 cd backend
 npm test
 ```
 
-Các script kiểm thử cũ chưa chuyển sang Jest (gọi vào Backend đang chạy, cần chạy các lệnh seed trước) vẫn chạy được bằng `npm run test:legacy` hoặc từng kịch bản: `npm run test:order`, `npm run test:payment`, `npm run test:restock`.
+Các script kiểm thử cũ chưa chuyển sang Vitest (gọi vào Backend đang chạy, cần chạy các lệnh seed trước) vẫn chạy được bằng `npm run test:legacy` hoặc từng kịch bản: `npm run test:order`, `npm run test:payment`, `npm run test:restock`.
 
 ---
 

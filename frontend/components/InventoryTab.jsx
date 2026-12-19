@@ -14,8 +14,7 @@ import {
   Statistic,
   message,
 } from 'antd';
-
-const API_BASE = 'http://127.0.0.1:5000/api';
+import { getApiBase, getAuthHeaders } from '@/lib/api';
 
 export default function InventoryTab({ products, onUnauthorized }) {
   const [fefoBatches, setFefoBatches] = useState([]);
@@ -27,20 +26,13 @@ export default function InventoryTab({ products, onUnauthorized }) {
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
-  const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
-    return {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  };
-
   const fetchInventoryData = useCallback(async () => {
     setLoading(true);
     try {
+      const apiBase = getApiBase();
       const [fefoRes, stockRes] = await Promise.all([
-        fetch(`${API_BASE}/inventory/fefo?days=${fefoDays}`, { headers: getAuthHeaders() }),
-        fetch(`${API_BASE}/inventory`, { headers: getAuthHeaders() }),
+        fetch(`${apiBase}/inventory/fefo?days=${fefoDays}`, { headers: getAuthHeaders() }),
+        fetch(`${apiBase}/inventory`, { headers: getAuthHeaders() }),
       ]);
 
       if (fefoRes.status === 401 || stockRes.status === 401) {
@@ -79,7 +71,7 @@ export default function InventoryTab({ products, onUnauthorized }) {
         expirationDate: values.expirationDate ? values.expirationDate : null,
       };
 
-      const response = await fetch(`${API_BASE}/inventory/import`, {
+      const response = await fetch(`${getApiBase()}/inventory/import`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify(payload),

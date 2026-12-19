@@ -2,8 +2,7 @@
 
 import React, { useState } from 'react';
 import { Table, Button, Modal, Form, Input, message } from 'antd';
-
-const API_BASE = 'http://127.0.0.1:5000/api';
+import { getApiBase, getAuthHeaders } from '@/lib/api';
 
 export default function CategoriesTab({ categories, onRefresh, onUnauthorized }) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -14,13 +13,9 @@ export default function CategoriesTab({ categories, onRefresh, onUnauthorized })
   const handleCreate = async (values) => {
     setSubmitting(true);
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE}/categories`, {
+      const response = await fetch(`${getApiBase()}/categories`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           name: values.name.trim(),
           description: values.description ? values.description.trim() : '',

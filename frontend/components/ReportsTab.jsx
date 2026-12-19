@@ -14,8 +14,7 @@ import {
   Tag,
   message,
 } from 'antd';
-
-const API_BASE = 'http://127.0.0.1:5000/api';
+import { getApiBase, getAuthHeaders } from '@/lib/api';
 
 const getTodayVN = () => {
   const vnTime = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -33,18 +32,10 @@ export default function ReportsTab({ onUnauthorized }) {
   const [cancelForm] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
-  const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
-    return {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  };
-
   const fetchDailyReport = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE}/orders/daily?date=${selectedDate}`, {
+      const response = await fetch(`${getApiBase()}/orders/daily?date=${selectedDate}`, {
         headers: getAuthHeaders(),
       });
       if (response.status === 401) {
@@ -71,7 +62,7 @@ export default function ReportsTab({ onUnauthorized }) {
   const handleViewOrder = async (orderId) => {
     setDetailLoading(true);
     try {
-      const response = await fetch(`${API_BASE}/orders/${orderId}`, {
+      const response = await fetch(`${getApiBase()}/orders/${orderId}`, {
         headers: getAuthHeaders(),
       });
       if (response.status === 401) {
@@ -95,7 +86,7 @@ export default function ReportsTab({ onUnauthorized }) {
     if (!detailData?.order?._id) return;
     setCancelling(true);
     try {
-      const response = await fetch(`${API_BASE}/orders/${detailData.order._id}/cancel`, {
+      const response = await fetch(`${getApiBase()}/orders/${detailData.order._id}/cancel`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({ cancelReason: values.cancelReason.trim() }),

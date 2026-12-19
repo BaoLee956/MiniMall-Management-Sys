@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import { Modal, Form, Input, Button, message } from 'antd';
-
-const API_BASE = 'http://127.0.0.1:5000/api';
+import { getApiBase, getAuthHeaders } from '@/lib/api';
 
 export default function ChangePasswordModal({ open, onClose, onUnauthorized }) {
   const [submitting, setSubmitting] = useState(false);
@@ -23,13 +22,9 @@ export default function ChangePasswordModal({ open, onClose, onUnauthorized }) {
 
     setSubmitting(true);
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE}/auth/change-password`, {
+      const response = await fetch(`${getApiBase()}/auth/change-password`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           oldPassword: values.oldPassword,
           newPassword: values.newPassword,

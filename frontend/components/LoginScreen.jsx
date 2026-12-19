@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Card, Form, Input, Button, Typography, message } from 'antd';
+import { getApiBase } from '@/lib/api';
 
 const { Title } = Typography;
 
@@ -12,7 +13,7 @@ export default function LoginScreen({ onLoginSuccess }) {
   const handleSubmit = async (values) => {
     setLoading(true);
     try {
-      const response = await fetch('http://127.0.0.1:5000/api/auth/login', {
+      const response = await fetch(`${getApiBase()}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: values.username, password: values.password }),
@@ -21,7 +22,8 @@ export default function LoginScreen({ onLoginSuccess }) {
       if (response.ok && result.success) {
         localStorage.setItem('token', result.token);
         localStorage.setItem('role', result.role);
-        onLoginSuccess(result.role);
+        localStorage.setItem('username', result.data?.username || values.username);
+        onLoginSuccess(result.role, result.data?.username || values.username);
       } else {
         messageApi.error(result.message || 'Sai tài khoản hoặc mật khẩu');
       }

@@ -12,8 +12,7 @@ import {
   Space,
   message,
 } from 'antd';
-
-const API_BASE = 'http://127.0.0.1:5000/api';
+import { getApiBase, getAuthHeaders } from '@/lib/api';
 
 export default function UsersTab({ onUnauthorized }) {
   const [users, setUsers] = useState([]);
@@ -25,18 +24,10 @@ export default function UsersTab({ onUnauthorized }) {
   const [resetForm] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
-  const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
-    return {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  };
-
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE}/users`, {
+      const response = await fetch(`${getApiBase()}/users`, {
         headers: getAuthHeaders(),
       });
       if (response.status === 401) {
@@ -63,7 +54,7 @@ export default function UsersTab({ onUnauthorized }) {
   const handleCreateUser = async (values) => {
     setSubmitting(true);
     try {
-      const response = await fetch(`${API_BASE}/auth/register`, {
+      const response = await fetch(`${getApiBase()}/auth/register`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
@@ -94,7 +85,7 @@ export default function UsersTab({ onUnauthorized }) {
 
   const handlePatchUser = async (userId, payload) => {
     try {
-      const response = await fetch(`${API_BASE}/users/${userId}`, {
+      const response = await fetch(`${getApiBase()}/users/${userId}`, {
         method: 'PATCH',
         headers: getAuthHeaders(),
         body: JSON.stringify(payload),
@@ -119,7 +110,7 @@ export default function UsersTab({ onUnauthorized }) {
     if (!resetUser) return;
     setSubmitting(true);
     try {
-      const response = await fetch(`${API_BASE}/users/${resetUser._id}/reset-password`, {
+      const response = await fetch(`${getApiBase()}/users/${resetUser._id}/reset-password`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({ newPassword: values.newPassword }),

@@ -7,6 +7,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed:admin": "node scripts/seedAdmin.js",
+    "seed:catalog": "node scripts/seedCatalog.js",
     "test:catalog": "node test/test-api.js",
     "test:order": "node test/test-order.js",
     "test:auth": "node test/test-auth.js",

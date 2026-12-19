@@ -5,6 +5,7 @@ const categorySchema = new mongoose.Schema(
     name: {
       type: String,
       required: [true, 'Tên danh mục là bắt buộc'],
+      unique: true,
       trim: true,
     },
     description: {

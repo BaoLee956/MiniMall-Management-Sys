@@ -1,5 +1,7 @@
 import Category from '../models/category.model.js';
 
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export const getAllCategories = async (req, res) => {
   try {
     const categories = await Category.find().sort({ createdAt: -1 });
@@ -21,15 +23,30 @@ export const createCategory = async (req, res) => {
   try {
     const { name, description } = req.body;
 
-    if (!name) {
+    if (typeof name !== 'string' || name.trim().length < 2) {
       return res.status(400).json({
         success: false,
-        message: 'Tên danh mục là bắt buộc',
+        message: 'Tên danh mục phải là chuỗi có ít nhất 2 ký tự',
         data: null,
       });
     }
 
-    const category = await Category.create({ name, description });
+    const cleanName = name.trim();
+    const duplicate = await Category.findOne({
+      name: { $regex: `^${escapeRegex(cleanName)}$`, $options: 'i' },
+    });
+    if (duplicate) {
+      return res.status(409).json({
+        success: false,
+        message: 'Tên danh mục đã tồn tại trong hệ thống',
+        data: null,
+      });
+    }
+
+    const category = await Category.create({
+      name: cleanName,
+      description: typeof description === 'string' ? description.trim() : '',
+    });
 
     return res.status(201).json({
       success: true,
@@ -37,6 +54,13 @@ export const createCategory = async (req, res) => {
       data: category,
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Tên danh mục đã tồn tại trong hệ thống',
+        data: null,
+      });
+    }
     if (error.name === 'ValidationError') {
       return res.status(400).json({
         success: false,

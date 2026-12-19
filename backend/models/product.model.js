@@ -11,6 +11,7 @@ const productSchema = new mongoose.Schema(
     name: {
       type: String,
       required: [true, 'Tên sản phẩm là bắt buộc'],
+      unique: true,
       trim: true,
     },
     retailPrice: {

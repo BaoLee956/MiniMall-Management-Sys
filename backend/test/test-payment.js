@@ -1,12 +1,19 @@
+import 'dotenv/config';
+import mongoose from 'mongoose';
+
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:5000/api';
 
 const post = (path, headers, body) =>
   fetch(`${BASE_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
 
 const runPaymentTests = async () => {
+  let createdProductId = null;
+  const createdSessionRefs = [];
+  const createdOrderIds = [];
+
   try {
     console.log('======================================================================');
-    console.log('   KIỂM THỬ: THANH TOÁN MOMO SANDBOX (PHIÊN GIAO DỊCH + XÁC MINH Ở SERVER)');
+    console.log('   KIỂM THỬ: THANH TOÁN MOMO & BANKING SANDBOX');
     console.log('======================================================================\n');
 
     const loginRes = await post('/auth/login', { 'Content-Type': 'application/json' }, {
@@ -16,6 +23,7 @@ const runPaymentTests = async () => {
     const loginData = await loginRes.json();
     if (!loginRes.ok || !loginData.token) {
       console.log('Kết quả: ✖ [THẤT BẠI] Không thể đăng nhập Admin');
+      process.exitCode = 1;
       return;
     }
     const headers = {
@@ -27,26 +35,29 @@ const runPaymentTests = async () => {
     const categoriesRes = await fetch(`${BASE_URL}/categories`, { headers });
     const categoryId = (await categoriesRes.json()).data?.[0]?._id;
     const productRes = await post('/products', headers, {
-      name: `Sản phẩm test MoMo ${Date.now()}`,
+      name: `[TEST] Sản phẩm Sandbox ${Date.now()}`,
       retailPrice: 20000,
       categoryId,
     });
     const productData = await productRes.json();
     if (productRes.status !== 201) {
       console.log('Kết quả: ✖ [THẤT BẠI] Không tạo được sản phẩm thử', productData);
+      process.exitCode = 1;
       return;
     }
     const productId = productData.data._id;
+    createdProductId = productId;
 
     const importRes = await post('/inventory/import', headers, {
       productId,
-      batchCode: `MOMO_${Date.now()}`,
+      batchCode: `TESTSB_${Date.now()}`,
       quantity: 20,
       costPrice: 8000,
       expirationDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
     });
     if (importRes.status !== 201) {
       console.log('Kết quả: ✖ [THẤT BẠI] Không nhập được kho thử');
+      process.exitCode = 1;
       return;
     }
 
@@ -56,9 +67,11 @@ const runPaymentTests = async () => {
     const sessionData = await sessionRes.json();
     if (sessionRes.status !== 201 || sessionData.data.amount !== 40000 || sessionData.data.status !== 'PENDING') {
       console.log('Kết quả: ✖ [THẤT BẠI] Tạo phiên MoMo lỗi', sessionData);
+      process.exitCode = 1;
       return;
     }
     const ref = sessionData.data.ref;
+    createdSessionRefs.push(ref);
     console.log(`Kết quả: ✔ [ĐẠT] Server tự tính số tiền 40.000đ, mã giao dịch ${ref}, trạng thái PENDING`);
 
     console.log('>>> Bước 2: Tạo đơn MOMO khi khách CHƯA thanh toán (kỳ vọng bị chặn)...');
@@ -70,6 +83,7 @@ const runPaymentTests = async () => {
     });
     if (earlyOrderRes.status !== 400) {
       console.log(`Kết quả: ✖ [THẤT BẠI] Server cho tạo đơn khi chưa thanh toán (HTTP ${earlyOrderRes.status})`);
+      process.exitCode = 1;
       return;
     }
     console.log('Kết quả: ✔ [ĐẠT] Server chặn đơn MoMo khi khách chưa xác nhận (HTTP 400)');
@@ -79,6 +93,7 @@ const runPaymentTests = async () => {
     const sandboxInfo = await sandboxInfoRes.json();
     if (sandboxInfoRes.status !== 200 || sandboxInfo.data.amount !== 40000) {
       console.log('Kết quả: ✖ [THẤT BẠI] Sandbox không đọc được giao dịch', sandboxInfo);
+      process.exitCode = 1;
       return;
     }
     console.log('Kết quả: ✔ [ĐẠT] Sandbox đọc được số tiền và người nhận');
@@ -92,6 +107,7 @@ const runPaymentTests = async () => {
     const stillPending = await (await fetch(`${BASE_URL}/payments/momo-sandbox/${ref}`, { headers })).json();
     if (wrongOtpRes.status !== 400 || lowBalanceRes.status !== 400 || stillPending.data.status !== 'PENDING') {
       console.log('Kết quả: ✖ [THẤT BẠI] Xử lý lỗi OTP/số dư chưa đúng');
+      process.exitCode = 1;
       return;
     }
     console.log('Kết quả: ✔ [ĐẠT] Sai OTP và số dư không đủ đều bị từ chối, giao dịch vẫn PENDING');
@@ -101,11 +117,13 @@ const runPaymentTests = async () => {
     const payData = await payRes.json();
     if (payRes.status !== 200 || payData.data.status !== 'PAID') {
       console.log('Kết quả: ✖ [THẤT BẠI] Thanh toán sandbox lỗi', payData);
+      process.exitCode = 1;
       return;
     }
     const paidStatus = await (await fetch(`${BASE_URL}/payments/momo-sandbox/${ref}`, { headers })).json();
     if (paidStatus.data.status !== 'PAID') {
       console.log('Kết quả: ✖ [THẤT BẠI] POS không thấy trạng thái PAID');
+      process.exitCode = 1;
       return;
     }
     console.log(`Kết quả: ✔ [ĐẠT] Thanh toán thành công (mã GD ${payData.data.transId}), POS thấy trạng thái PAID`);
@@ -119,6 +137,7 @@ const runPaymentTests = async () => {
     });
     if (mismatchRes.status !== 400) {
       console.log(`Kết quả: ✖ [THẤT BẠI] Không chặn số tiền lệch (HTTP ${mismatchRes.status})`);
+      process.exitCode = 1;
       return;
     }
     console.log('Kết quả: ✔ [ĐẠT] Đơn có số tiền lệch phiên bị chặn (HTTP 400)');
@@ -133,8 +152,10 @@ const runPaymentTests = async () => {
     const orderData = await orderRes.json();
     if (orderRes.status !== 201 || orderData.data.order.paymentRef !== ref) {
       console.log('Kết quả: ✖ [THẤT BẠI] Không tạo được đơn MOMO', orderData);
+      process.exitCode = 1;
       return;
     }
+    createdOrderIds.push(orderData.data.order._id);
     console.log(`Kết quả: ✔ [ĐẠT] Tạo đơn MOMO thành công, paymentRef=${orderData.data.order.paymentRef}`);
 
     console.log('>>> Bước 8: Dùng lại cùng giao dịch cho một đơn khác (kỳ vọng bị chặn)...');
@@ -146,6 +167,7 @@ const runPaymentTests = async () => {
     });
     if (reuseRes.status !== 400) {
       console.log(`Kết quả: ✖ [THẤT BẠI] Giao dịch bị dùng lại (HTTP ${reuseRes.status})`);
+      process.exitCode = 1;
       return;
     }
     const consumed = await (await fetch(`${BASE_URL}/payments/momo-sandbox/${ref}`, { headers })).json();
@@ -154,15 +176,18 @@ const runPaymentTests = async () => {
     console.log('>>> Bước 9: Khách từ chối giao dịch khác...');
     const declineSessionRes = await post('/payments/momo-sandbox', headers, { items });
     const declineRef = (await declineSessionRes.json()).data.ref;
+    createdSessionRefs.push(declineRef);
     const declineRes = await post(`/payments/sandbox/${declineRef}/decline`, publicHeaders, {});
     const afterDecline = await (await fetch(`${BASE_URL}/payments/momo-sandbox/${declineRef}`, { headers })).json();
     if (declineRes.status !== 200 || afterDecline.data.status !== 'CANCELLED') {
       console.log('Kết quả: ✖ [THẤT BẠI] Từ chối giao dịch lỗi');
+      process.exitCode = 1;
       return;
     }
     const payAfterDecline = await post(`/payments/sandbox/${declineRef}/pay`, publicHeaders, { otp: '123456' });
     if (payAfterDecline.status !== 400) {
       console.log('Kết quả: ✖ [THẤT BẠI] Vẫn thanh toán được giao dịch đã từ chối');
+      process.exitCode = 1;
       return;
     }
     console.log('Kết quả: ✔ [ĐẠT] Giao dịch bị từ chối không thể thanh toán lại');
@@ -173,11 +198,14 @@ const runPaymentTests = async () => {
     const bankRef = bankSessionData.data?.ref;
     if (bankSessionRes.status !== 201 || !bankRef?.startsWith('BANK') || !bankSessionData.data?.lanIp) {
       console.log('Kết quả: ✖ [THẤT BẠI] Không tạo được phiên BANKING Sandbox hoặc thiếu lanIp', bankSessionData);
+      process.exitCode = 1;
       return;
     }
+    createdSessionRefs.push(bankRef);
     const bankPayRes = await post(`/payments/sandbox/${bankRef}/pay`, publicHeaders, { otp: '123456' });
     if (bankPayRes.status !== 200) {
       console.log('Kết quả: ✖ [THẤT BẠI] Thanh toán BANKING Sandbox lỗi');
+      process.exitCode = 1;
       return;
     }
     const bankOrderRes = await post('/orders', headers, {
@@ -189,25 +217,37 @@ const runPaymentTests = async () => {
     const bankOrderData = await bankOrderRes.json();
     if (bankOrderRes.status !== 201 || bankOrderData.data.order.paymentRef !== bankRef) {
       console.log('Kết quả: ✖ [THẤT BẠI] Tạo đơn BANKING Sandbox lỗi', bankOrderData);
+      process.exitCode = 1;
       return;
     }
-    await post(`/orders/${bankOrderData.data.order._id}/cancel`, headers, { cancelReason: 'Hoàn tác sau kiểm thử Banking Sandbox' });
+    createdOrderIds.push(bankOrderData.data.order._id);
     console.log(`Kết quả: ✔ [ĐẠT] BANKING Sandbox thành công (ref=${bankRef}, lanIp=${bankSessionData.data.lanIp})`);
 
-    console.log('>>> Bước 11: Dọn dẹp - hủy đơn thử MoMo để hoàn kho...');
-    await post(`/orders/${orderData.data.order._id}/cancel`, headers, { cancelReason: 'Hoàn tác sau kiểm thử MoMo' });
-    await fetch(`${BASE_URL}/products/${productId}`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ isActive: false }),
-    });
-    console.log('Kết quả: ✔ [ĐẠT] Đã hủy đơn thử và ẩn sản phẩm thử');
-
     console.log('\n======================================================================');
-    console.log('   TẤT CẢ CÁC BƯỚC KIỂM THỬ MOMO SANDBOX ĐỀU THÀNH CÔNG!');
+    console.log('   TẤT CẢ CÁC BƯỚC KIỂM THỬ MOMO & BANKING SANDBOX ĐỀU THÀNH CÔNG!');
     console.log('======================================================================');
   } catch (error) {
     console.error('\n[LỖI HỆ THỐNG] Quá trình kiểm thử bị gián đoạn:', error.message);
+    process.exitCode = 1;
+  } finally {
+    try {
+      await mongoose.connect(process.env.MONGODB_URI);
+      const db = mongoose.connection.db;
+      if (createdOrderIds.length > 0) {
+        const oIds = createdOrderIds.map((id) => new mongoose.Types.ObjectId(id));
+        await db.collection('orderdetails').deleteMany({ orderId: { $in: oIds } });
+        await db.collection('orders').deleteMany({ _id: { $in: oIds } });
+      }
+      if (createdSessionRefs.length > 0) {
+        await db.collection('paymentsessions').deleteMany({ ref: { $in: createdSessionRefs } });
+      }
+      if (createdProductId) {
+        const pId = new mongoose.Types.ObjectId(createdProductId);
+        await db.collection('inventories').deleteMany({ productId: pId });
+        await db.collection('products').deleteOne({ _id: pId });
+      }
+      await mongoose.disconnect();
+    } catch {}
   }
 };
 

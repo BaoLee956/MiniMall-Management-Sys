@@ -93,16 +93,39 @@ export const createProduct = async (req, res) => {
     if (
       (barcode !== undefined && barcode !== null && typeof barcode !== 'string') ||
       typeof name !== 'string' ||
-      !name.trim() ||
+      name.trim().length < 2 ||
       retailPrice === undefined ||
       typeof categoryId !== 'string' ||
       !categoryId.trim()
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Tên sản phẩm, giá bán lẻ và danh mục là bắt buộc',
+        message: 'Tên sản phẩm (tối thiểu 2 ký tự), giá bán lẻ và danh mục là bắt buộc',
         data: null,
       });
+    }
+
+    const cleanName = name.trim();
+    const duplicateName = await Product.findOne({
+      name: { $regex: `^${escapeRegex(cleanName)}$`, $options: 'i' },
+    });
+    if (duplicateName) {
+      return res.status(409).json({
+        success: false,
+        message: 'Tên sản phẩm đã tồn tại trong hệ thống',
+        data: null,
+      });
+    }
+
+    if (hasBarcode) {
+      const duplicateBarcode = await Product.findOne({ barcode: barcode.trim() });
+      if (duplicateBarcode) {
+        return res.status(409).json({
+          success: false,
+          message: 'Mã vạch sản phẩm đã tồn tại trong hệ thống',
+          data: null,
+        });
+      }
     }
 
     const parsedPrice = Number(retailPrice);
@@ -127,7 +150,7 @@ export const createProduct = async (req, res) => {
 
     const product = await Product.create({
       barcode: finalBarcode,
-      name: name.trim(),
+      name: cleanName,
       retailPrice: parsedPrice,
       categoryId: categoryId.trim(),
       imageUrl: typeof imageUrl === 'string' ? imageUrl.trim() : '',
@@ -142,9 +165,12 @@ export const createProduct = async (req, res) => {
     });
   } catch (error) {
     if (error.code === 11000) {
+      const isNameDup = Boolean(error.keyPattern?.name);
       return res.status(409).json({
         success: false,
-        message: 'Mã vạch sản phẩm đã tồn tại trong hệ thống',
+        message: isNameDup
+          ? 'Tên sản phẩm đã tồn tại trong hệ thống'
+          : 'Mã vạch sản phẩm đã tồn tại trong hệ thống',
         data: null,
       });
     }
@@ -172,7 +198,50 @@ export const updateProduct = async (req, res) => {
 
     for (const field of allowedFields) {
       if (req.body[field] !== undefined) {
-        updateData[field] = req.body[field];
+        updateData[field] =
+          typeof req.body[field] === 'string' ? req.body[field].trim() : req.body[field];
+      }
+    }
+
+    if (updateData.name !== undefined) {
+      if (typeof updateData.name !== 'string' || updateData.name.length < 2) {
+        return res.status(400).json({
+          success: false,
+          message: 'Tên sản phẩm phải có ít nhất 2 ký tự',
+          data: null,
+        });
+      }
+      const duplicateName = await Product.findOne({
+        _id: { $ne: id },
+        name: { $regex: `^${escapeRegex(updateData.name)}$`, $options: 'i' },
+      });
+      if (duplicateName) {
+        return res.status(409).json({
+          success: false,
+          message: 'Tên sản phẩm đã tồn tại trong hệ thống',
+          data: null,
+        });
+      }
+    }
+
+    if (updateData.barcode !== undefined) {
+      if (typeof updateData.barcode !== 'string' || !updateData.barcode) {
+        return res.status(400).json({
+          success: false,
+          message: 'Mã vạch sản phẩm không được để trống',
+          data: null,
+        });
+      }
+      const duplicateBarcode = await Product.findOne({
+        _id: { $ne: id },
+        barcode: updateData.barcode,
+      });
+      if (duplicateBarcode) {
+        return res.status(409).json({
+          success: false,
+          message: 'Mã vạch sản phẩm đã tồn tại trong hệ thống',
+          data: null,
+        });
       }
     }
 
@@ -207,9 +276,12 @@ export const updateProduct = async (req, res) => {
     });
   } catch (error) {
     if (error.code === 11000) {
+      const isNameDup = Boolean(error.keyPattern?.name);
       return res.status(409).json({
         success: false,
-        message: 'Mã vạch sản phẩm đã tồn tại trong hệ thống',
+        message: isNameDup
+          ? 'Tên sản phẩm đã tồn tại trong hệ thống'
+          : 'Mã vạch sản phẩm đã tồn tại trong hệ thống',
         data: null,
       });
     }

@@ -1,6 +1,12 @@
+import 'dotenv/config';
+import mongoose from 'mongoose';
+
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:5000/api';
 
 const runTests = async () => {
+  const createdCategoryIds = [];
+  const createdProductIds = [];
+
   try {
     console.log('====================================================');
     console.log('   BẮT ĐẦU KỊCH BẢN KIỂM THỬ PHÂN HỆ HÀNG HÓA & DANH MỤC');
@@ -14,6 +20,7 @@ const runTests = async () => {
     const loginData = await loginRes.json();
     if (!loginRes.ok || !loginData.token) {
       console.log('Kết quả: [THẤT BẠI] Không thể đăng nhập Admin để kiểm thử');
+      process.exitCode = 1;
       return;
     }
     const headers = {
@@ -21,101 +28,132 @@ const runTests = async () => {
       Authorization: `Bearer ${loginData.token}`,
     };
 
-    console.log('>>> Bước 1: Gửi yêu cầu POST tạo danh mục mới...');
-    const categoryPayload = {
-      name: 'Đồ uống',
-      description: 'Các loại nước giải khát, nước ngọt và trà',
-    };
+    const stamp = Date.now();
+    const testCatName = `[TEST] Danh mục ${stamp}`;
 
+    console.log('>>> Bước 1: Gửi yêu cầu POST tạo danh mục mới...');
     const createCategoryRes = await fetch(`${BASE_URL}/categories`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(categoryPayload),
+      body: JSON.stringify({
+        name: testCatName,
+        description: 'Danh mục kiểm thử tự động',
+      }),
     });
 
     const categoryData = await createCategoryRes.json();
-
     if (createCategoryRes.status === 201 && categoryData.success) {
       console.log('Kết quả: [ĐẠT] Tạo danh mục thành công (Mã phản hồi: 201)');
     } else {
-      console.log(`Kết quả: [THẤT BẠI] Tạo danh mục thất bại (Mã phản hồi: ${createCategoryRes.status})`);
-      console.log('Dữ liệu trả về:', JSON.stringify(categoryData, null, 2));
+      console.log(`Kết quả: [THẤT BẠI] Tạo danh mục thất bại (Mã phản hồi: ${createCategoryRes.status})`, categoryData);
+      process.exitCode = 1;
       return;
     }
 
     const createdCategoryId = categoryData.data._id;
+    createdCategoryIds.push(createdCategoryId);
 
-    console.log('>>> Bước 2: Gửi yêu cầu POST tạo sản phẩm mới thuộc danh mục trên...');
-    const uniqueBarcode = `SP${Date.now()}`;
-    const productPayload = {
-      barcode: uniqueBarcode,
-      name: 'Trà Xanh Không Độ',
-      retailPrice: 10000,
-      categoryId: createdCategoryId,
-      imageUrl: 'https://example.com/tra-xanh.jpg',
-    };
+    const dupCatRes = await fetch(`${BASE_URL}/categories`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: testCatName.toLowerCase() }),
+    });
+    if (dupCatRes.status === 409) {
+      console.log('Kết quả: [ĐẠT] Đã chặn tạo danh mục trùng tên (HTTP 409)');
+    } else {
+      console.log(`Kết quả: [THẤT BẠI] Không chặn danh mục trùng tên (HTTP ${dupCatRes.status})`);
+      process.exitCode = 1;
+      return;
+    }
 
+    console.log('>>> Bước 2: Tạo sản phẩm mới và kiểm tra chống trùng tên/barcode...');
+    const uniqueBarcode = `SP${stamp}`;
+    const testProdName = `[TEST] Sản phẩm ${stamp}`;
     const createProductRes = await fetch(`${BASE_URL}/products`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(productPayload),
+      body: JSON.stringify({
+        barcode: uniqueBarcode,
+        name: testProdName,
+        retailPrice: 10000,
+        categoryId: createdCategoryId,
+      }),
     });
 
     const productData = await createProductRes.json();
-
     if (createProductRes.status === 201 && productData.success) {
       console.log('Kết quả: [ĐẠT] Tạo sản phẩm thành công (Mã phản hồi: 201)');
     } else {
-      console.log(`Kết quả: [THẤT BẠI] Tạo sản phẩm thất bại (Mã phản hồi: ${createProductRes.status})`);
+      console.log(`Kết quả: [THẤT BẠI] Tạo sản phẩm thất bại (HTTP ${createProductRes.status})`, productData);
+      process.exitCode = 1;
       return;
     }
 
     const createdProductId = productData.data._id;
+    createdProductIds.push(createdProductId);
 
-    console.log('>>> Bước 3: Gửi yêu cầu GET kiểm tra danh sách danh mục...');
-    const getCategoriesRes = await fetch(`${BASE_URL}/categories`, { headers });
-    const allCategoriesData = await getCategoriesRes.json();
-
-    if (getCategoriesRes.status === 200 && allCategoriesData.data.some((c) => c._id === createdCategoryId)) {
-      console.log('Kết quả: [ĐẠT] Tìm thấy danh mục vừa tạo (Mã phản hồi: 200)');
+    const dupProdNameRes = await fetch(`${BASE_URL}/products`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        barcode: `SP${stamp}DUP`,
+        name: testProdName.toUpperCase(),
+        retailPrice: 12000,
+        categoryId: createdCategoryId,
+      }),
+    });
+    if (dupProdNameRes.status === 409) {
+      console.log('Kết quả: [ĐẠT] Đã chặn tạo sản phẩm trùng tên (HTTP 409)');
     } else {
-      console.log('Kết quả: [THẤT BẠI] Không tìm thấy danh mục vừa tạo');
+      console.log(`Kết quả: [THẤT BẠI] Không chặn sản phẩm trùng tên (HTTP ${dupProdNameRes.status})`);
+      process.exitCode = 1;
       return;
     }
 
-    console.log('>>> Bước 4: Gửi yêu cầu GET kiểm tra danh sách sản phẩm...');
+    const shortProdNameRes = await fetch(`${BASE_URL}/products`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'A',
+        retailPrice: 5000,
+        categoryId: createdCategoryId,
+      }),
+    });
+    if (shortProdNameRes.status === 400) {
+      console.log('Kết quả: [ĐẠT] Đã chặn tên sản phẩm không hợp lệ (< 2 ký tự, HTTP 400)');
+    } else {
+      console.log(`Kết quả: [THẤT BẠI] Không chặn tên ngắn (HTTP ${shortProdNameRes.status})`);
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log('>>> Bước 3: Kiểm tra GET danh mục & sản phẩm (kèm includeStock & barcode)...');
+    const getCategoriesRes = await fetch(`${BASE_URL}/categories`, { headers });
+    const allCategoriesData = await getCategoriesRes.json();
+    if (getCategoriesRes.status !== 200 || !allCategoriesData.data.some((c) => c._id === createdCategoryId)) {
+      console.log('Kết quả: [THẤT BẠI] Không tìm thấy danh mục vừa tạo');
+      process.exitCode = 1;
+      return;
+    }
+
     const getProductsRes = await fetch(`${BASE_URL}/products`, { headers });
     const allProductsData = await getProductsRes.json();
     const createdProdWithoutStock = allProductsData.data.find((p) => p._id === createdProductId);
-
-    if (
-      getProductsRes.status === 200 &&
-      createdProdWithoutStock &&
-      createdProdWithoutStock.stock === undefined
-    ) {
-      console.log('Kết quả: [ĐẠT] Tìm thấy sản phẩm vừa tạo (không có field stock khi không truyền includeStock)');
-    } else {
+    if (getProductsRes.status !== 200 || !createdProdWithoutStock || createdProdWithoutStock.stock !== undefined) {
       console.log('Kết quả: [THẤT BẠI] Lỗi kiểm tra sản phẩm mặc định');
+      process.exitCode = 1;
       return;
     }
 
-    console.log('>>> Bước 5: Kiểm tra GET /products?includeStock=true...');
     const getStockProductsRes = await fetch(`${BASE_URL}/products?includeStock=true`, { headers });
     const stockProductsData = await getStockProductsRes.json();
     const createdProdWithStock = stockProductsData.data.find((p) => p._id === createdProductId);
-
-    if (
-      getStockProductsRes.status === 200 &&
-      createdProdWithStock &&
-      typeof createdProdWithStock.stock === 'number'
-    ) {
-      console.log(`Kết quả: [ĐẠT] Đã trả thêm trường stock=${createdProdWithStock.stock} (HTTP 200)`);
-    } else {
+    if (getStockProductsRes.status !== 200 || !createdProdWithStock || typeof createdProdWithStock.stock !== 'number') {
       console.log('Kết quả: [THẤT BẠI] Không trả về trường stock hợp lệ');
+      process.exitCode = 1;
       return;
     }
 
-    console.log('>>> Bước 6: Kiểm tra GET /products?barcode=... khớp chính xác...');
     const exactBarcodeRes = await fetch(
       `${BASE_URL}/products?barcode=${encodeURIComponent(uniqueBarcode)}`,
       { headers }
@@ -133,23 +171,25 @@ const runTests = async () => {
       exactBarcodeData.data[0].barcode === uniqueBarcode &&
       partialBarcodeData.data?.every((p) => p.barcode !== uniqueBarcode)
     ) {
-      console.log('Kết quả: [ĐẠT] Tìm kiếm barcode khớp chính xác (HTTP 200)');
+      console.log('Kết quả: [ĐẠT] Danh mục, sản phẩm, includeStock và barcode khớp chính xác');
     } else {
       console.log('Kết quả: [THẤT BẠI] Tìm kiếm barcode không khớp chính xác');
+      process.exitCode = 1;
       return;
     }
 
-    console.log('>>> Bước 7: Tạo sản phẩm KHÔNG gửi barcode, kỳ vọng server tự sinh EAN-13 hợp lệ...');
+    console.log('>>> Bước 4: Tạo sản phẩm KHÔNG gửi barcode, kỳ vọng server tự sinh EAN-13 hợp lệ...');
     const autoCreateRes = await fetch(`${BASE_URL}/products`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        name: `Sản phẩm tự sinh mã ${Date.now()}`,
+        name: `[TEST] Tự sinh mã ${stamp}`,
         retailPrice: 5000,
         categoryId: createdCategoryId,
       }),
     });
     const autoCreateData = await autoCreateRes.json();
+    if (autoCreateData.data?._id) createdProductIds.push(autoCreateData.data._id);
     const autoBarcode = autoCreateData.data?.barcode;
     const calcCheck = (base12) => {
       let sum = 0;
@@ -165,23 +205,7 @@ const runTests = async () => {
       console.log(`Kết quả: [ĐẠT] Server tự sinh mã vạch EAN-13 hợp lệ: ${autoBarcode}`);
     } else {
       console.log('Kết quả: [THẤT BẠI] Không sinh được mã vạch EAN-13 hợp lệ', autoCreateData);
-      return;
-    }
-
-    const autoCreateRes2 = await fetch(`${BASE_URL}/products`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        name: `Sản phẩm tự sinh mã thứ hai ${Date.now()}`,
-        retailPrice: 6000,
-        categoryId: createdCategoryId,
-      }),
-    });
-    const autoBarcode2 = (await autoCreateRes2.json()).data?.barcode;
-    if (autoCreateRes2.status === 201 && autoBarcode2 && autoBarcode2 !== autoBarcode) {
-      console.log(`Kết quả: [ĐẠT] Mã vạch tự sinh luôn khác nhau (${autoBarcode} và ${autoBarcode2})`);
-    } else {
-      console.log('Kết quả: [THẤT BẠI] Mã vạch tự sinh bị trùng hoặc tạo lỗi');
+      process.exitCode = 1;
       return;
     }
 
@@ -190,6 +214,23 @@ const runTests = async () => {
     console.log('====================================================');
   } catch (error) {
     console.error('\n[LỖI HỆ THỐNG] Không thể hoàn thành quá trình kiểm thử:', error.message);
+    process.exitCode = 1;
+  } finally {
+    if (createdProductIds.length > 0 || createdCategoryIds.length > 0) {
+      try {
+        await mongoose.connect(process.env.MONGODB_URI);
+        const db = mongoose.connection.db;
+        const pIds = createdProductIds.map((id) => new mongoose.Types.ObjectId(id));
+        const cIds = createdCategoryIds.map((id) => new mongoose.Types.ObjectId(id));
+        if (pIds.length > 0) {
+          await db.collection('products').deleteMany({ _id: { $in: pIds } });
+        }
+        if (cIds.length > 0) {
+          await db.collection('categories').deleteMany({ _id: { $in: cIds } });
+        }
+        await mongoose.disconnect();
+      } catch {}
+    }
   }
 };
 

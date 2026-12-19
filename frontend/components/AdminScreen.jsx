@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
+  Layout,
+  Menu,
   Table,
   Button,
   Modal,
@@ -9,44 +11,48 @@ import {
   Input,
   InputNumber,
   Select,
-  Tabs,
   Tag,
   Space,
   message,
   Typography,
 } from 'antd';
+import { getApiBase, getAuthHeaders } from '@/lib/api';
 import UsersTab from '@/components/UsersTab';
 import ReportsTab from '@/components/ReportsTab';
 import InventoryTab from '@/components/InventoryTab';
 import CategoriesTab from '@/components/CategoriesTab';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
+import BarcodeLabelModal from '@/components/BarcodeLabelModal';
 
+const { Sider, Header, Content } = Layout;
 const { Title } = Typography;
-const API_BASE = 'http://127.0.0.1:5000/api';
 
-export default function AdminScreen({ onUnauthorized }) {
+const SECTION_TITLES = {
+  products: 'Quản lý Hàng hóa',
+  categories: 'Quản lý Danh mục',
+  inventory: 'Quản lý Kho & Cảnh báo FEFO',
+  users: 'Quản lý Nhân viên',
+  reports: 'Báo cáo Doanh thu & Hóa đơn',
+};
+
+export default function AdminScreen({ username, onLogout, onUnauthorized }) {
+  const [activeMenu, setActiveMenu] = useState('products');
+  const [collapsed, setCollapsed] = useState(false);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [barcodeProduct, setBarcodeProduct] = useState(null);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
-  const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
-    return {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  };
-
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE}/products?includeInactive=true`, {
+      const response = await fetch(`${getApiBase()}/products?includeInactive=true`, {
         headers: getAuthHeaders(),
       });
       if (response.status === 401) {
@@ -59,7 +65,7 @@ export default function AdminScreen({ onUnauthorized }) {
       } else {
         messageApi.error(result.message || 'Không thể lấy danh sách sản phẩm');
       }
-    } catch (error) {
+    } catch {
       messageApi.error('Lỗi kết nối máy chủ khi lấy danh sách sản phẩm');
     } finally {
       setLoading(false);
@@ -68,7 +74,7 @@ export default function AdminScreen({ onUnauthorized }) {
 
   const fetchCategories = useCallback(async () => {
     try {
-      const response = await fetch(`${API_BASE}/categories`, {
+      const response = await fetch(`${getApiBase()}/categories`, {
         headers: getAuthHeaders(),
       });
       if (response.status === 401) {
@@ -81,7 +87,7 @@ export default function AdminScreen({ onUnauthorized }) {
       } else {
         messageApi.error(result.message || 'Không thể lấy danh sách danh mục');
       }
-    } catch (error) {
+    } catch {
       messageApi.error('Lỗi kết nối máy chủ khi lấy danh sách danh mục');
     }
   }, [messageApi, onUnauthorized]);
@@ -117,7 +123,7 @@ export default function AdminScreen({ onUnauthorized }) {
 
   const handleToggleProductActive = async (product) => {
     try {
-      const response = await fetch(`${API_BASE}/products/${product._id}`, {
+      const response = await fetch(`${getApiBase()}/products/${product._id}`, {
         method: 'PUT',
         headers: getAuthHeaders(),
         body: JSON.stringify({ isActive: !product.isActive }),
@@ -145,18 +151,20 @@ export default function AdminScreen({ onUnauthorized }) {
   const handleFinish = async (values) => {
     setSubmitting(true);
     try {
+      const isEdit = Boolean(editingProduct);
+      const trimmedBarcode = values.barcode ? values.barcode.trim() : '';
+
       const payload = {
         name: values.name.trim(),
-        barcode: values.barcode.trim(),
         retailPrice: Number(values.retailPrice),
         imageUrl: values.imageUrl ? values.imageUrl.trim() : '',
         categoryId: values.categoryId,
+        ...(isEdit || trimmedBarcode ? { barcode: trimmedBarcode } : {}),
       };
 
-      const isEdit = Boolean(editingProduct);
       const url = isEdit
-        ? `${API_BASE}/products/${editingProduct._id}`
-        : `${API_BASE}/products`;
+        ? `${getApiBase()}/products/${editingProduct._id}`
+        : `${getApiBase()}/products`;
 
       const response = await fetch(url, {
         method: isEdit ? 'PUT' : 'POST',
@@ -173,14 +181,16 @@ export default function AdminScreen({ onUnauthorized }) {
 
       if (response.ok && result.success) {
         messageApi.success(
-          isEdit ? 'Cập nhật sản phẩm thành công!' : 'Thêm sản phẩm mới thành công!'
+          isEdit
+            ? 'Cập nhật sản phẩm thành công!'
+            : `Thêm sản phẩm thành công! Mã vạch: ${result.data?.barcode || ''}`
         );
         handleCloseModal();
         fetchProducts();
       } else {
         messageApi.error(result.message || 'Lưu sản phẩm thất bại!');
       }
-    } catch (error) {
+    } catch {
       messageApi.error('Lỗi kết nối máy chủ khi lưu sản phẩm!');
     } finally {
       setSubmitting(false);
@@ -189,40 +199,55 @@ export default function AdminScreen({ onUnauthorized }) {
 
   const columns = [
     {
-      title: 'Hình ảnh',
-      dataIndex: 'imageUrl',
-      key: 'imageUrl',
-      width: 100,
-      align: 'center',
-      render: (url, record) => (
-        <img
-          src={
-            url ||
-            `https://placehold.co/60x60?text=${encodeURIComponent(
-              record.name ? record.name.substring(0, 3) : 'SP'
-            )}`
-          }
-          alt={record.name}
-          style={{
-            width: 50,
-            height: 50,
-            objectFit: 'cover',
-            borderRadius: 4,
-            border: '1px solid #f0f0f0',
-          }}
-        />
-      ),
-    },
-    {
       title: 'Tên sản phẩm',
       dataIndex: 'name',
       key: 'name',
-      render: (text) => <strong>{text}</strong>,
+      render: (text, record) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {record.imageUrl ? (
+            <img
+              src={record.imageUrl}
+              alt={text}
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+              style={{
+                width: 36,
+                height: 36,
+                objectFit: 'cover',
+                borderRadius: 4,
+                border: '1px solid #f0f0f0',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 4,
+                background: '#f5f5f5',
+                border: '1px solid #e8e8e8',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#8c8c8c',
+                flexShrink: 0,
+              }}
+            >
+              SP
+            </div>
+          )}
+          <strong>{text}</strong>
+        </div>
+      ),
     },
     {
-      title: 'Mã vạch (barcode)',
+      title: 'Mã vạch (EAN-13 / Barcode)',
       dataIndex: 'barcode',
       key: 'barcode',
+      render: (code) => <code>{code}</code>,
     },
     {
       title: 'Danh mục',
@@ -251,7 +276,10 @@ export default function AdminScreen({ onUnauthorized }) {
       title: 'Hành động',
       key: 'actions',
       render: (_, record) => (
-        <Space size="small">
+        <Space size="small" wrap>
+          <Button size="small" onClick={() => setBarcodeProduct(record)}>
+            Tem mã vạch
+          </Button>
           <Button size="small" onClick={() => handleOpenEditModal(record)}>
             Sửa
           </Button>
@@ -267,88 +295,127 @@ export default function AdminScreen({ onUnauthorized }) {
     },
   ];
 
-  const productTabContent = (
-    <>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
-        <Button type="primary" onClick={handleOpenModal}>
-          Thêm Sản phẩm
-        </Button>
-      </div>
+  const menuItems = [
+    { key: 'products', label: 'Hàng hóa' },
+    { key: 'categories', label: 'Danh mục' },
+    { key: 'inventory', label: 'Kho & FEFO' },
+    { key: 'users', label: 'Nhân viên' },
+    { key: 'reports', label: 'Báo cáo' },
+  ];
 
-      <Table
-        rowKey="_id"
-        columns={columns}
-        dataSource={products}
-        loading={loading}
-        pagination={{ pageSize: 8 }}
-        bordered
-      />
-    </>
-  );
-
-  const tabItems = [
-    {
-      key: 'products',
-      label: 'Hàng hóa',
-      children: productTabContent,
-    },
-    {
-      key: 'categories',
-      label: 'Danh mục',
-      children: (
+  const renderContent = () => {
+    if (activeMenu === 'categories') {
+      return (
         <CategoriesTab
           categories={categories}
           onRefresh={fetchCategories}
           onUnauthorized={onUnauthorized}
         />
-      ),
-    },
-    {
-      key: 'inventory',
-      label: 'Kho & FEFO',
-      children: <InventoryTab products={products} onUnauthorized={onUnauthorized} />,
-    },
-    {
-      key: 'users',
-      label: 'Nhân viên',
-      children: <UsersTab onUnauthorized={onUnauthorized} />,
-    },
-    {
-      key: 'reports',
-      label: 'Báo cáo',
-      children: <ReportsTab onUnauthorized={onUnauthorized} />,
-    },
-  ];
+      );
+    }
+    if (activeMenu === 'inventory') {
+      return <InventoryTab products={products} onUnauthorized={onUnauthorized} />;
+    }
+    if (activeMenu === 'users') {
+      return <UsersTab onUnauthorized={onUnauthorized} />;
+    }
+    if (activeMenu === 'reports') {
+      return <ReportsTab onUnauthorized={onUnauthorized} />;
+    }
+    return (
+      <>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
+          <Button type="primary" onClick={handleOpenModal}>
+            Thêm Sản phẩm
+          </Button>
+        </div>
+
+        <Table
+          rowKey="_id"
+          columns={columns}
+          dataSource={products}
+          loading={loading}
+          pagination={{ pageSize: 8 }}
+          bordered
+        />
+      </>
+    );
+  };
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#fff', minHeight: '100vh' }}>
+    <Layout style={{ minHeight: '100vh' }}>
       {contextHolder}
+      <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={220}>
+        <div
+          style={{
+            height: 56,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#fff',
+            fontWeight: 700,
+            fontSize: collapsed ? 14 : 17,
+            borderBottom: '1px solid rgba(255,255,255,0.1)',
+          }}
+        >
+          {collapsed ? 'MPOS' : 'MiniMall Admin'}
+        </div>
+        <Menu
+          theme="dark"
+          mode="inline"
+          selectedKeys={[activeMenu]}
+          onClick={(e) => setActiveMenu(e.key)}
+          items={menuItems}
+        />
+      </Sider>
 
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '16px',
-          paddingBottom: '12px',
-          paddingRight: '120px',
-          borderBottom: '1px solid #f0f0f0',
-        }}
-      >
-        <Title level={3} style={{ margin: 0 }}>
-          Quản trị Hệ thống MiniPOS
-        </Title>
-        <Button onClick={() => setChangePasswordOpen(true)}>
-          Đổi mật khẩu
-        </Button>
-      </div>
+      <Layout>
+        <Header
+          style={{
+            background: '#fff',
+            padding: '0 24px',
+            height: 56,
+            lineHeight: '56px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            borderBottom: '1px solid #f0f0f0',
+          }}
+        >
+          <Title level={4} style={{ margin: 0 }}>
+            {SECTION_TITLES[activeMenu]}
+          </Title>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {username && (
+              <span style={{ fontSize: 13, color: '#595959' }}>
+                Xin chào, <strong>{username}</strong>
+              </span>
+            )}
+            <Button size="small" onClick={() => setChangePasswordOpen(true)}>
+              Đổi mật khẩu
+            </Button>
+            {onLogout && (
+              <Button size="small" danger type="primary" onClick={onLogout}>
+                Đăng xuất
+              </Button>
+            )}
+          </div>
+        </Header>
 
-      <Tabs defaultActiveKey="products" items={tabItems} />
+        <Content style={{ margin: 16, padding: 20, background: '#fff', borderRadius: 8 }}>
+          {renderContent()}
+        </Content>
+      </Layout>
 
       <ChangePasswordModal
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
         onUnauthorized={onUnauthorized}
+      />
+
+      <BarcodeLabelModal
+        product={barcodeProduct}
+        onClose={() => setBarcodeProduct(null)}
       />
 
       <Modal
@@ -374,10 +441,14 @@ export default function AdminScreen({ onUnauthorized }) {
 
           <Form.Item
             name="barcode"
-            label="Mã vạch"
-            rules={[{ required: true, message: 'Vui lòng nhập mã vạch!' }]}
+            label={editingProduct ? 'Mã vạch' : 'Mã vạch (để trống để tự sinh EAN-13)'}
+            rules={
+              editingProduct
+                ? [{ required: true, message: 'Vui lòng nhập mã vạch!' }]
+                : []
+            }
           >
-            <Input placeholder="Nhập mã vạch sản phẩm" />
+            <Input placeholder="Để trống nếu muốn hệ thống tự sinh mã EAN-13" />
           </Form.Item>
 
           <Form.Item
@@ -411,7 +482,7 @@ export default function AdminScreen({ onUnauthorized }) {
           </Form.Item>
 
           <Form.Item name="imageUrl" label="Link hình ảnh">
-            <Input placeholder="Nhập URL hình ảnh (ví dụ: https://...)" />
+            <Input placeholder="Nhập URL hình ảnh (không bắt buộc)" />
           </Form.Item>
 
           <div
@@ -429,6 +500,6 @@ export default function AdminScreen({ onUnauthorized }) {
           </div>
         </Form>
       </Modal>
-    </div>
+    </Layout>
   );
 }

@@ -5,6 +5,7 @@ import { message } from 'antd';
 import LoginScreen from '@/components/LoginScreen';
 import AdminScreen from '@/components/AdminScreen';
 import PosScreen from '@/components/PosScreen';
+import InventoryScreen from '@/components/InventoryScreen';
 
 export default function Home() {
   const [userRole, setUserRole] = useState(null);
@@ -57,6 +58,13 @@ export default function Home() {
       )}
       {userRole === 'Cashier' && (
         <PosScreen
+          username={username}
+          onLogout={handleLogout}
+          onUnauthorized={handleUnauthorized}
+        />
+      )}
+      {userRole === 'Inventory' && (
+        <InventoryScreen
           username={username}
           onLogout={handleLogout}
           onUnauthorized={handleUnauthorized}

@@ -173,7 +173,6 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
   const [searchText, setSearchText] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [barcodeInput, setBarcodeInput] = useState('');
   const [cart, setCart] = useState([]);
   const [cartHydrated, setCartHydrated] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
@@ -202,7 +201,6 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
   const momoFinalizeLockRef = useRef(false);
 
   const componentRef = useRef(null);
-  const barcodeInputRef = useRef(null);
   const [messageApi, contextHolder] = message.useMessage();
 
   const handlePrint = useReactToPrint({
@@ -269,7 +267,7 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
     const handleKeyDown = (e) => {
       if (e.key === 'F2') {
         e.preventDefault();
-        barcodeInputRef.current?.focus();
+        setCameraOpen(true);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -374,7 +372,6 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
         if (response.ok && result.success && result.data && result.data.length > 0) {
           handleAddToCart(result.data[0]);
           messageApi.success(`Đã thêm: ${result.data[0].name}`);
-          setBarcodeInput('');
         } else {
           messageApi.warning(`Không tìm thấy mã ${code}`);
         }
@@ -384,10 +381,6 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
     },
     [handleAddToCart, messageApi, onUnauthorized]
   );
-
-  const handleBarcodeSubmit = () => {
-    lookupAndAddByBarcode(barcodeInput);
-  };
 
   const handleUpdateQuantity = (productId, amount) => {
     if (amount > 0) {
@@ -808,48 +801,15 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
               background: '#fff',
               padding: '12px 14px',
               borderRadius: 8,
-              border: '1px solid #d9d9d9',
-              display: 'flex',
-              gap: 10,
-              alignItems: 'center',
-            }}
-          >
-            <Input
-              ref={barcodeInputRef}
-              size="large"
-              autoFocus
-              placeholder="Quét mã vạch bằng máy quét (phím tắt F2)..."
-              value={barcodeInput}
-              onChange={(e) => setBarcodeInput(e.target.value)}
-              onPressEnter={handleBarcodeSubmit}
-              style={{ flex: 1 }}
-            />
-            <Button
-              size="large"
-              onClick={() => setCameraOpen(true)}
-              style={{ background: '#13c2c2', color: '#fff', borderColor: '#13c2c2', fontWeight: 600 }}
-            >
-              Quét Camera
-            </Button>
-          </div>
-
-          <div
-            style={{
-              background: '#fff',
-              padding: '12px 14px',
-              borderRadius: 8,
               border: '1px solid #f0f0f0',
               display: 'flex',
               flexDirection: 'column',
               flex: 1,
               overflow: 'hidden',
-              gap: 10,
+              gap: 12,
             }}
           >
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 600, fontSize: 13, color: '#555' }}>
-                Tìm theo tên:
-              </span>
               <Input
                 placeholder="Tìm tên sản phẩm (không cần gõ dấu, VD: dau, sua tuoi)..."
                 value={searchText}
@@ -869,6 +829,20 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
                   </Select.Option>
                 ))}
               </Select>
+              <Button
+                onClick={() => setCameraOpen(true)}
+                title="Mở camera quét mã vạch (F2)"
+                style={{
+                  background: '#13c2c2',
+                  color: '#fff',
+                  borderColor: '#13c2c2',
+                  fontWeight: 600,
+                  paddingInline: 18,
+                  flexShrink: 0,
+                }}
+              >
+                Quét mã
+              </Button>
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto' }}>

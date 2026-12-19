@@ -63,7 +63,7 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ includeInactive: 'true' });
+      const params = new URLSearchParams({ includeInactive: 'true', includeStock: 'true' });
       if (debouncedSearch.trim()) {
         params.set('search', debouncedSearch.trim());
       }
@@ -121,6 +121,7 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
   const handleOpenModal = () => {
     setEditingProduct(null);
     form.resetFields();
+    form.setFieldsValue({ minStock: 10 });
     setIsModalOpen(true);
   };
 
@@ -131,6 +132,7 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
       barcode: product.barcode,
       categoryId: product.categoryId?._id || product.categoryId,
       retailPrice: product.retailPrice,
+      minStock: typeof product.minStock === 'number' ? product.minStock : 10,
       imageUrl: product.imageUrl || '',
     });
     setIsModalOpen(true);
@@ -178,6 +180,7 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
       const payload = {
         name: values.name.trim(),
         retailPrice: Number(values.retailPrice),
+        minStock: values.minStock !== undefined && values.minStock !== null ? Number(values.minStock) : 10,
         imageUrl: values.imageUrl ? values.imageUrl.trim() : '',
         categoryId: values.categoryId,
         ...(isEdit || trimmedBarcode ? { barcode: trimmedBarcode } : {}),
@@ -284,6 +287,21 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
       render: (price) => `${Number(price || 0).toLocaleString('vi-VN')} đ`,
     },
     {
+      title: 'Tồn / Định mức',
+      key: 'stockInfo',
+      align: 'center',
+      render: (_, record) => {
+        const stock = Number(record.stock ?? 0);
+        const minStock = Number(record.minStock ?? 10);
+        const color = stock === 0 ? 'red' : stock <= minStock ? 'orange' : 'green';
+        return (
+          <Tag color={color}>
+            {stock} / {minStock}
+          </Tag>
+        );
+      },
+    },
+    {
       title: 'Trạng thái',
       dataIndex: 'isActive',
       key: 'isActive',
@@ -319,7 +337,7 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
   const menuItems = [
     { key: 'products', label: 'Hàng hóa' },
     { key: 'categories', label: 'Danh mục' },
-    { key: 'inventory', label: 'Kho & FEFO' },
+    { key: 'inventory', label: 'Giám sát kho' },
     { key: 'users', label: 'Nhân viên' },
     { key: 'reports', label: 'Báo cáo' },
   ];
@@ -338,6 +356,7 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
       return (
         <InventoryTab
           products={allProducts.length > 0 ? allProducts : products}
+          readOnly
           onUnauthorized={onUnauthorized}
         />
       );
@@ -534,6 +553,19 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
                 `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
               }
               parser={(value) => value.replace(/\$\s?|(,*)/g, '')}
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="minStock"
+            label="Ngưỡng cảnh báo tồn tối thiểu"
+            rules={[{ required: true, message: 'Vui lòng nhập ngưỡng tồn tối thiểu!' }]}
+          >
+            <InputNumber
+              style={{ width: '100%' }}
+              min={0}
+              precision={0}
+              placeholder="Mặc định 10"
             />
           </Form.Item>
 

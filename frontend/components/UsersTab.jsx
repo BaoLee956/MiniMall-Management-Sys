@@ -145,9 +145,11 @@ export default function UsersTab({ onUnauthorized }) {
       title: 'Vai trò',
       dataIndex: 'role',
       key: 'role',
-      render: (role) => (
-        <Tag color={role === 'Admin' ? 'blue' : 'cyan'}>{role}</Tag>
-      ),
+      render: (role) => {
+        if (role === 'Admin') return <Tag color="blue">Admin</Tag>;
+        if (role === 'Inventory') return <Tag color="purple">Kiểm kho</Tag>;
+        return <Tag color="cyan">Thu ngân</Tag>;
+      },
     },
     {
       title: 'Trạng thái',
@@ -177,16 +179,16 @@ export default function UsersTab({ onUnauthorized }) {
           >
             {record.isActive ? 'Khóa' : 'Mở khóa'}
           </Button>
-          <Button
+          <Select
             size="small"
-            onClick={() =>
-              handlePatchUser(record._id, {
-                role: record.role === 'Admin' ? 'Cashier' : 'Admin',
-              })
-            }
+            value={record.role}
+            style={{ width: 120 }}
+            onChange={(val) => handlePatchUser(record._id, { role: val })}
           >
-            {record.role === 'Admin' ? 'Chuyển Cashier' : 'Nâng Admin'}
-          </Button>
+            <Select.Option value="Cashier">Thu ngân</Select.Option>
+            <Select.Option value="Inventory">Kiểm kho</Select.Option>
+            <Select.Option value="Admin">Admin</Select.Option>
+          </Select>
           <Button
             size="small"
             onClick={() => {
@@ -256,8 +258,9 @@ export default function UsersTab({ onUnauthorized }) {
             rules={[{ required: true, message: 'Vui lòng chọn vai trò!' }]}
           >
             <Select>
-              <Select.Option value="Cashier">Cashier</Select.Option>
-              <Select.Option value="Admin">Admin</Select.Option>
+              <Select.Option value="Cashier">Thu ngân (Cashier)</Select.Option>
+              <Select.Option value="Inventory">Kiểm kho (Inventory)</Select.Option>
+              <Select.Option value="Admin">Quản trị (Admin)</Select.Option>
             </Select>
           </Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>

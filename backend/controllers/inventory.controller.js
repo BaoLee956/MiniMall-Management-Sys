@@ -1,9 +1,10 @@
 import Inventory from '../models/inventory.model.js';
+import InventoryLog from '../models/inventoryLog.model.js';
 import Product from '../models/product.model.js';
 
 export const importInventory = async (req, res) => {
   try {
-    const { productId, batchCode, quantity, costPrice, expirationDate } = req.body;
+    const { productId, batchCode, quantity, costPrice, expirationDate, reason } = req.body;
 
     if (
       typeof productId !== 'string' ||
@@ -74,6 +75,18 @@ export const importInventory = async (req, res) => {
       expirationDate: parsedExpiration,
     });
 
+    await InventoryLog.create({
+      productId: batch.productId,
+      batchId: batch._id,
+      batchCode: batch.batchCode,
+      action: 'IMPORT',
+      quantityChange: parsedQuantity,
+      previousQty: 0,
+      newQty: parsedQuantity,
+      reason: typeof reason === 'string' && reason.trim() ? reason.trim() : 'Nhập kho lô mới',
+      performedBy: req.user.id,
+    });
+
     const populated = await batch.populate('productId', 'name barcode');
 
     return res.status(201).json({
@@ -82,6 +95,13 @@ export const importInventory = async (req, res) => {
       data: populated,
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Mã lô hàng đã tồn tại cho sản phẩm này',
+        data: null,
+      });
+    }
     if (error.name === 'ValidationError') {
       return res.status(400).json({
         success: false,
@@ -114,7 +134,7 @@ export const getExpiringBatches = async (req, res) => {
       expirationDate: { $ne: null, $lte: targetDate },
       quantity: { $gt: 0 },
     })
-      .populate('productId', 'name barcode retailPrice')
+      .populate('productId', 'name barcode retailPrice minStock')
       .sort({ expirationDate: 1 });
 
     return res.status(200).json({
@@ -146,7 +166,7 @@ export const getInventoryByProduct = async (req, res) => {
     }
 
     const rawBatches = await Inventory.find(filter)
-      .populate('productId', 'name barcode retailPrice')
+      .populate('productId', 'name barcode retailPrice minStock')
       .sort({ expirationDate: 1, importedAt: 1 });
 
     const expiringFirst = rawBatches.filter((b) => b.expirationDate !== null);
@@ -164,6 +184,329 @@ export const getInventoryByProduct = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Lỗi máy chủ, không thể lấy thông tin tồn kho',
+      data: null,
+    });
+  }
+};
+
+export const getLowStockProducts = async (req, res) => {
+  try {
+    const products = await Product.find({ isActive: true })
+      .populate('categoryId', 'name')
+      .sort({ name: 1 });
+
+    if (products.length === 0) {
+      return res.status(200).json({
+        success: true,
+        message: 'Lấy danh sách cảnh báo tồn kho thấp thành công',
+        data: [],
+      });
+    }
+
+    const now = new Date();
+    const productIds = products.map((p) => p._id);
+
+    const stockAgg = await Inventory.aggregate([
+      {
+        $match: {
+          productId: { $in: productIds },
+          quantity: { $gt: 0 },
+          $or: [{ expirationDate: null }, { expirationDate: { $gt: now } }],
+        },
+      },
+      {
+        $group: {
+          _id: '$productId',
+          totalStock: { $sum: '$quantity' },
+        },
+      },
+    ]);
+
+    const stockMap = new Map(stockAgg.map((entry) => [entry._id.toString(), entry.totalStock]));
+
+    const lowStockItems = products
+      .map((product) => {
+        const stock = stockMap.get(product._id.toString()) || 0;
+        const minStock = typeof product.minStock === 'number' ? product.minStock : 10;
+        const shortage = Math.max(0, minStock - stock);
+        return {
+          _id: product._id,
+          name: product.name,
+          barcode: product.barcode,
+          retailPrice: product.retailPrice,
+          categoryName: product.categoryId?.name || 'Chưa phân loại',
+          stock,
+          minStock,
+          shortage,
+          severity: stock === 0 ? 'OUT' : 'LOW',
+        };
+      })
+      .filter((item) => item.stock <= item.minStock)
+      .sort((a, b) => {
+        if (a.stock !== b.stock) return a.stock - b.stock;
+        return b.shortage - a.shortage;
+      });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Lấy danh sách cảnh báo tồn kho thấp thành công',
+      data: lowStockItems,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ, không thể lấy cảnh báo tồn kho thấp',
+      data: null,
+    });
+  }
+};
+
+export const adjustBatch = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { actualQuantity, reason } = req.body;
+
+    const parsedActual = Number(actualQuantity);
+    if (actualQuantity === undefined || actualQuantity === null || !Number.isInteger(parsedActual) || parsedActual < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Số lượng kiểm kê thực tế phải là số nguyên không âm',
+        data: null,
+      });
+    }
+
+    if (typeof reason !== 'string' || reason.trim().length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập lý do điều chỉnh kiểm kê (ít nhất 3 ký tự)',
+        data: null,
+      });
+    }
+
+    const batch = await Inventory.findById(id);
+    if (!batch) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy lô hàng cần kiểm kê',
+        data: null,
+      });
+    }
+
+    const previousQty = batch.quantity;
+    if (parsedActual === previousQty) {
+      return res.status(400).json({
+        success: false,
+        message: 'Số lượng kiểm kê thực tế không thay đổi so với tồn kho hiện tại',
+        data: null,
+      });
+    }
+
+    batch.quantity = parsedActual;
+    await batch.save();
+
+    const log = await InventoryLog.create({
+      productId: batch.productId,
+      batchId: batch._id,
+      batchCode: batch.batchCode,
+      action: 'ADJUST',
+      quantityChange: parsedActual - previousQty,
+      previousQty,
+      newQty: parsedActual,
+      reason: reason.trim(),
+      performedBy: req.user.id,
+    });
+
+    const populatedBatch = await batch.populate('productId', 'name barcode');
+
+    return res.status(200).json({
+      success: true,
+      message: 'Điều chỉnh kiểm kê lô hàng thành công',
+      data: {
+        batch: populatedBatch,
+        log,
+      },
+    });
+  } catch (error) {
+    if (error.name === 'CastError') {
+      return res.status(400).json({
+        success: false,
+        message: 'ID lô hàng không hợp lệ',
+        data: null,
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ, không thể điều chỉnh kiểm kê',
+      data: null,
+    });
+  }
+};
+
+export const disposeBatch = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { disposeQuantity, reason } = req.body;
+
+    if (typeof reason !== 'string' || reason.trim().length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập lý do xuất hủy hàng hóa (ít nhất 3 ký tự)',
+        data: null,
+      });
+    }
+
+    const batch = await Inventory.findById(id);
+    if (!batch) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy lô hàng cần xuất hủy',
+        data: null,
+      });
+    }
+
+    if (batch.quantity <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Lô hàng này đã hết số lượng tồn',
+        data: null,
+      });
+    }
+
+    const qtyToDispose =
+      disposeQuantity === undefined || disposeQuantity === null || disposeQuantity === ''
+        ? batch.quantity
+        : Number(disposeQuantity);
+
+    if (!Number.isInteger(qtyToDispose) || qtyToDispose <= 0 || qtyToDispose > batch.quantity) {
+      return res.status(400).json({
+        success: false,
+        message: `Số lượng xuất hủy phải là số nguyên từ 1 đến ${batch.quantity}`,
+        data: null,
+      });
+    }
+
+    const previousQty = batch.quantity;
+    const newQty = previousQty - qtyToDispose;
+
+    batch.quantity = newQty;
+    await batch.save();
+
+    const log = await InventoryLog.create({
+      productId: batch.productId,
+      batchId: batch._id,
+      batchCode: batch.batchCode,
+      action: 'DISPOSE',
+      quantityChange: -qtyToDispose,
+      previousQty,
+      newQty,
+      reason: reason.trim(),
+      performedBy: req.user.id,
+    });
+
+    const populatedBatch = await batch.populate('productId', 'name barcode');
+
+    return res.status(200).json({
+      success: true,
+      message: 'Xuất hủy lô hàng thành công',
+      data: {
+        batch: populatedBatch,
+        log,
+      },
+    });
+  } catch (error) {
+    if (error.name === 'CastError') {
+      return res.status(400).json({
+        success: false,
+        message: 'ID lô hàng không hợp lệ',
+        data: null,
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ, không thể xuất hủy lô hàng',
+      data: null,
+    });
+  }
+};
+
+export const updateMinStock = async (req, res) => {
+  try {
+    const { productId } = req.params;
+    const { minStock } = req.body;
+
+    const parsedMinStock = Number(minStock);
+    if (minStock === undefined || minStock === null || !Number.isInteger(parsedMinStock) || parsedMinStock < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Ngưỡng cảnh báo tồn tối thiểu phải là số nguyên không âm',
+        data: null,
+      });
+    }
+
+    const product = await Product.findByIdAndUpdate(
+      productId,
+      { minStock: parsedMinStock },
+      { new: true, runValidators: true }
+    ).populate('categoryId', 'name');
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: 'Sản phẩm không tồn tại',
+        data: null,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Cập nhật ngưỡng cảnh báo tồn tối thiểu thành công',
+      data: product,
+    });
+  } catch (error) {
+    if (error.name === 'CastError') {
+      return res.status(400).json({
+        success: false,
+        message: 'ID sản phẩm không hợp lệ',
+        data: null,
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ, không thể cập nhật ngưỡng tồn tối thiểu',
+      data: null,
+    });
+  }
+};
+
+export const getInventoryLogs = async (req, res) => {
+  try {
+    const { action, productId, limit } = req.query;
+    const filter = {};
+
+    if (typeof action === 'string' && ['IMPORT', 'ADJUST', 'DISPOSE'].includes(action.trim())) {
+      filter.action = action.trim();
+    }
+    if (typeof productId === 'string' && productId.trim()) {
+      filter.productId = productId.trim();
+    }
+
+    const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200);
+
+    const logs = await InventoryLog.find(filter)
+      .populate('productId', 'name barcode')
+      .populate('performedBy', 'username role')
+      .sort({ createdAt: -1 })
+      .limit(parsedLimit);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Lấy lịch sử biến động kho thành công',
+      data: logs,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ, không thể lấy lịch sử biến động kho',
       data: null,
     });
   }

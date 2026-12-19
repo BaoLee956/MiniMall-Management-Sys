@@ -223,6 +223,99 @@ const runAuthTests = async () => {
     console.log('Kết quả: [ĐẠT] Reset password & change-password hoạt động chính xác');
 
     console.log('\n------------------------------------------------------------');
+    console.log('>>> Bước 6: Kiểm tra phân quyền nhân viên Kiểm kho (Inventory) & Admin chỉ xem kho...');
+    const createInvRes = await fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ username: 'inventory', password: '12345678', role: 'Inventory' }),
+    });
+    if (createInvRes.status !== 201 && createInvRes.status !== 409) {
+      console.log(`Kết quả: [THẤT BẠI] Không thể tạo tài khoản Kiểm kho (HTTP ${createInvRes.status})`);
+      process.exitCode = 1;
+      return;
+    }
+
+    const usersRefreshRes = await fetch(`${BASE_URL}/users`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const invSeedUser = (await usersRefreshRes.json()).data?.find((u) => u.username === 'inventory');
+    if (invSeedUser) {
+      await fetch(`${BASE_URL}/users/${invSeedUser._id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ isActive: true, role: 'Inventory' }),
+      });
+      await fetch(`${BASE_URL}/users/${invSeedUser._id}/reset-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ newPassword: '12345678' }),
+      });
+    }
+
+    const invLoginRes = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'inventory', password: '12345678' }),
+    });
+    const invLoginData = await invLoginRes.json();
+    if (invLoginRes.status !== 200 || invLoginData.role !== 'Inventory') {
+      console.log('Kết quả: [THẤT BẠI] Đăng nhập tài khoản Kiểm kho thất bại');
+      process.exitCode = 1;
+      return;
+    }
+    const invToken = invLoginData.token;
+
+    const invBlockedReport = await fetch(`${BASE_URL}/orders/daily`, {
+      headers: { Authorization: `Bearer ${invToken}` },
+    });
+    const invAllowedLowStock = await fetch(`${BASE_URL}/inventory/low-stock`, {
+      headers: { Authorization: `Bearer ${invToken}` },
+    });
+    const adminBlockedImport = await fetch(`${BASE_URL}/inventory/import`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({}),
+    });
+    const adminAllowedLowStock = await fetch(`${BASE_URL}/inventory/low-stock`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const adminAllowedLogs = await fetch(`${BASE_URL}/inventory/logs`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+
+    if (
+      invBlockedReport.status === 403 &&
+      invAllowedLowStock.status === 200 &&
+      adminBlockedImport.status === 403 &&
+      adminAllowedLowStock.status === 200 &&
+      adminAllowedLogs.status === 200
+    ) {
+      console.log('Kết quả: [ĐẠT] Tách quyền chuẩn: Admin chỉ xem kho (chặn nhập 403), Kiểm kho thao tác kho & bị chặn báo cáo (403)');
+    } else {
+      console.log('Kết quả: [THẤT BẠI] Phân quyền Admin/Kiểm kho không khớp', {
+        invBlockedReport: invBlockedReport.status,
+        invAllowedLowStock: invAllowedLowStock.status,
+        adminBlockedImport: adminBlockedImport.status,
+        adminAllowedLowStock: adminAllowedLowStock.status,
+        adminAllowedLogs: adminAllowedLogs.status,
+      });
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log('\n------------------------------------------------------------');
     console.log('   TẤT CẢ CÁC BƯỚC KIỂM THỬ AUTH & PHÂN QUYỀN ĐỀU ĐẠT!');
     console.log('------------------------------------------------------------');
   } catch (error) {

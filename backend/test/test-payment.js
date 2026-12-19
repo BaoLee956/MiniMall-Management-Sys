@@ -32,6 +32,32 @@ const runPaymentTests = async () => {
     };
     const publicHeaders = { 'Content-Type': 'application/json' };
 
+    let invLoginRes = await post('/auth/login', publicHeaders, {
+      username: 'inventory',
+      password: '12345678',
+    });
+    if (!invLoginRes.ok) {
+      await post('/auth/register', headers, {
+        username: 'inventory',
+        password: '12345678',
+        role: 'Inventory',
+      });
+      invLoginRes = await post('/auth/login', publicHeaders, {
+        username: 'inventory',
+        password: '12345678',
+      });
+    }
+    const invLoginData = await invLoginRes.json();
+    if (!invLoginRes.ok || !invLoginData.token) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Không thể đăng nhập tài khoản Kiểm kho');
+      process.exitCode = 1;
+      return;
+    }
+    const inventoryHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${invLoginData.token}`,
+    };
+
     const categoriesRes = await fetch(`${BASE_URL}/categories`, { headers });
     const categoryId = (await categoriesRes.json()).data?.[0]?._id;
     const productRes = await post('/products', headers, {
@@ -48,7 +74,7 @@ const runPaymentTests = async () => {
     const productId = productData.data._id;
     createdProductId = productId;
 
-    const importRes = await post('/inventory/import', headers, {
+    const importRes = await post('/inventory/import', inventoryHeaders, {
       productId,
       batchCode: `TESTSB_${Date.now()}`,
       quantity: 20,
@@ -243,6 +269,7 @@ const runPaymentTests = async () => {
       }
       if (createdProductId) {
         const pId = new mongoose.Types.ObjectId(createdProductId);
+        await db.collection('inventorylogs').deleteMany({ productId: pId });
         await db.collection('inventories').deleteMany({ productId: pId });
         await db.collection('products').deleteOne({ _id: pId });
       }

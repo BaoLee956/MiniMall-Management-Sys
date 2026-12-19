@@ -15,8 +15,8 @@ const userSchema = new mongoose.Schema(
     role: {
       type: String,
       enum: {
-        values: ['Admin', 'Cashier'],
-        message: 'Vai trò phải là Admin hoặc Cashier',
+        values: ['Admin', 'Cashier', 'Inventory'],
+        message: 'Vai trò phải là Admin, Cashier hoặc Inventory',
       },
       default: 'Cashier',
     },

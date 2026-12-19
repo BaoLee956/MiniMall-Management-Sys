@@ -71,6 +71,7 @@ export const getAllProducts = async (req, res) => {
       responseData = products.map((p) => {
         const obj = p.toObject();
         obj.stock = stockMap.get(p._id.toString()) || 0;
+        obj.minStock = typeof obj.minStock === 'number' ? obj.minStock : 10;
         return obj;
       });
     } else if (includeStock === 'true') {
@@ -93,7 +94,7 @@ export const getAllProducts = async (req, res) => {
 
 export const createProduct = async (req, res) => {
   try {
-    const { barcode, name, retailPrice, categoryId, imageUrl } = req.body;
+    const { barcode, name, retailPrice, categoryId, imageUrl, minStock } = req.body;
 
     const hasBarcode = typeof barcode === 'string' && barcode.trim() !== '';
 
@@ -144,6 +145,18 @@ export const createProduct = async (req, res) => {
       });
     }
 
+    let parsedMinStock = 10;
+    if (minStock !== undefined && minStock !== null && minStock !== '') {
+      parsedMinStock = Number(minStock);
+      if (!Number.isInteger(parsedMinStock) || parsedMinStock < 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Ngưỡng tồn tối thiểu phải là số nguyên không âm',
+          data: null,
+        });
+      }
+    }
+
     const categoryExists = await Category.findById(categoryId.trim());
     if (!categoryExists) {
       return res.status(404).json({
@@ -160,6 +173,7 @@ export const createProduct = async (req, res) => {
       name: cleanName,
       nameNormalized: normalizeVietnamese(cleanName),
       retailPrice: parsedPrice,
+      minStock: parsedMinStock,
       categoryId: categoryId.trim(),
       imageUrl: typeof imageUrl === 'string' ? imageUrl.trim() : '',
     });
@@ -201,7 +215,7 @@ export const updateProduct = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const allowedFields = ['name', 'retailPrice', 'categoryId', 'imageUrl', 'isActive', 'barcode'];
+    const allowedFields = ['name', 'retailPrice', 'categoryId', 'imageUrl', 'isActive', 'barcode', 'minStock'];
     const updateData = {};
 
     for (const field of allowedFields) {
@@ -252,6 +266,18 @@ export const updateProduct = async (req, res) => {
           data: null,
         });
       }
+    }
+
+    if (updateData.minStock !== undefined) {
+      const parsedMin = Number(updateData.minStock);
+      if (!Number.isInteger(parsedMin) || parsedMin < 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Ngưỡng tồn tối thiểu phải là số nguyên không âm',
+          data: null,
+        });
+      }
+      updateData.minStock = parsedMin;
     }
 
     if (updateData.categoryId) {

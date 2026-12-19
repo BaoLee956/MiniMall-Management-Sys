@@ -21,6 +21,34 @@ const runOrderTests = async () => {
       Authorization: `Bearer ${loginData.token}`,
     };
 
+    let invLoginRes = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'inventory', password: '12345678' }),
+    });
+    if (!invLoginRes.ok) {
+      await fetch(`${BASE_URL}/auth/register`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ username: 'inventory', password: '12345678', role: 'Inventory' }),
+      });
+      invLoginRes = await fetch(`${BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'inventory', password: '12345678' }),
+      });
+    }
+    const invLoginData = await invLoginRes.json();
+    if (!invLoginRes.ok || !invLoginData.token) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Không thể đăng nhập tài khoản Kiểm kho');
+      process.exitCode = 1;
+      return;
+    }
+    const inventoryHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${invLoginData.token}`,
+    };
+
     console.log('>>> Bước 1: Lấy danh sách sản phẩm...');
     const getProductRes = await fetch(`${BASE_URL}/products`, { headers });
     const productData = await getProductRes.json();
@@ -38,10 +66,26 @@ const runOrderTests = async () => {
     const checkStockBeforeData = await checkStockBeforeRes.json();
     const initialStock = checkStockBeforeData.data?.totalStock || 0;
 
-    console.log('>>> Bước 2: Thử nhập lô đã hết hạn (Kỳ vọng bị chặn HTTP 400)...');
-    const expiredImportRes = await fetch(`${BASE_URL}/inventory/import`, {
+    console.log('>>> Bước 2: Thử Admin nhập kho (kỳ vọng 403) & Kiểm kho nhập lô hết hạn (kỳ vọng 400)...');
+    const adminImportForbidden = await fetch(`${BASE_URL}/inventory/import`, {
       method: 'POST',
       headers,
+      body: JSON.stringify({
+        productId,
+        batchCode: `ADMIN_DENY_${Date.now()}`,
+        quantity: 5,
+        costPrice: 5000,
+      }),
+    });
+    if (adminImportForbidden.status !== 403) {
+      console.log(`Kết quả: ✖ [THẤT BẠI] Admin không bị chặn nhập kho (HTTP ${adminImportForbidden.status})`);
+      process.exitCode = 1;
+      return;
+    }
+
+    const expiredImportRes = await fetch(`${BASE_URL}/inventory/import`, {
+      method: 'POST',
+      headers: inventoryHeaders,
       body: JSON.stringify({
         productId,
         batchCode: `EXPIRED_${Date.now()}`,
@@ -51,17 +95,18 @@ const runOrderTests = async () => {
       }),
     });
     if (expiredImportRes.status === 400) {
-      console.log('Kết quả: ✔ [ĐẠT] Đã chặn nhập kho hàng hết hạn (HTTP 400)');
+      console.log('Kết quả: ✔ [ĐẠT] Đã chặn Admin nhập kho (403) và chặn lô hết hạn (400)');
     } else {
       console.log(`Kết quả: ✖ [THẤT BẠI] Không chặn được hàng hết hạn (HTTP ${expiredImportRes.status})`);
+      process.exitCode = 1;
       return;
     }
 
-    console.log('>>> Bước 3: Nhập thêm 10 sản phẩm hợp lệ vào kho...');
+    console.log('>>> Bước 3: Kiểm kho nhập thêm 10 sản phẩm hợp lệ vào kho...');
     const batchCode = `LOKHO_${Date.now()}`;
     const importRes = await fetch(`${BASE_URL}/inventory/import`, {
       method: 'POST',
-      headers,
+      headers: inventoryHeaders,
       body: JSON.stringify({
         productId,
         batchCode,
@@ -363,6 +408,76 @@ const runOrderTests = async () => {
         cashDelta,
         bankDelta,
       });
+      return;
+    }
+
+    console.log('>>> Bước 12: Kiểm thử nghiệp vụ Kiểm kho (kiểm kê, xuất hủy, định mức tối thiểu, thẻ kho)...');
+    const testBatchRes = await fetch(`${BASE_URL}/inventory/import`, {
+      method: 'POST',
+      headers: inventoryHeaders,
+      body: JSON.stringify({
+        productId,
+        batchCode: `KIEMKE_${Date.now()}`,
+        quantity: 5,
+        costPrice: 4000,
+        expirationDate: new Date(Date.now() + 45 * 24 * 60 * 60 * 1000).toISOString(),
+      }),
+    });
+    const testBatchData = await testBatchRes.json();
+    const testBatchId = testBatchData.data?._id;
+    if (testBatchRes.status !== 201 || !testBatchId) {
+      console.log('Kết quả: ✖ [THẤT BẠI] Kiểm kho nhập lô kiểm kê thất bại', testBatchData);
+      process.exitCode = 1;
+      return;
+    }
+
+    const adjustRes = await fetch(`${BASE_URL}/inventory/batches/${testBatchId}/adjust`, {
+      method: 'POST',
+      headers: inventoryHeaders,
+      body: JSON.stringify({ actualQuantity: 4, reason: 'Kiểm kê phát hiện thiếu 1 đơn vị' }),
+    });
+    const disposeRes = await fetch(`${BASE_URL}/inventory/batches/${testBatchId}/dispose`, {
+      method: 'POST',
+      headers: inventoryHeaders,
+      body: JSON.stringify({ disposeQuantity: 4, reason: 'Xuất hủy mẫu kiểm thử' }),
+    });
+    const prevMinStock = typeof targetProduct.minStock === 'number' ? targetProduct.minStock : 10;
+    const minStockRes = await fetch(`${BASE_URL}/inventory/products/${productId}/min-stock`, {
+      method: 'PATCH',
+      headers: inventoryHeaders,
+      body: JSON.stringify({ minStock: expectedStockAfterImport + 5 }),
+    });
+    const lowStockCheckRes = await fetch(`${BASE_URL}/inventory/low-stock`, { headers: inventoryHeaders });
+    const lowStockCheckData = await lowStockCheckRes.json();
+    const matchedLow = lowStockCheckData.data?.some((item) => item._id === productId);
+    await fetch(`${BASE_URL}/inventory/products/${productId}/min-stock`, {
+      method: 'PATCH',
+      headers: inventoryHeaders,
+      body: JSON.stringify({ minStock: prevMinStock }),
+    });
+    const logsCheckRes = await fetch(`${BASE_URL}/inventory/logs?productId=${productId}&limit=10`, {
+      headers: inventoryHeaders,
+    });
+    const logsCheckData = await logsCheckRes.json();
+
+    if (
+      adjustRes.status === 200 &&
+      disposeRes.status === 200 &&
+      minStockRes.status === 200 &&
+      lowStockCheckRes.status === 200 &&
+      matchedLow &&
+      logsCheckRes.status === 200 &&
+      (logsCheckData.data?.length || 0) >= 3
+    ) {
+      console.log('Kết quả: ✔ [ĐẠT] Nghiệp vụ Kiểm kho (nhập, kiểm kê, xuất hủy, cảnh báo tồn thấp, thẻ kho) hoạt động đầy đủ');
+    } else {
+      console.log('Kết quả: ✖ [THẤT BẠI] Nghiệp vụ Kiểm kho gặp lỗi', {
+        adjust: adjustRes.status,
+        dispose: disposeRes.status,
+        minStock: minStockRes.status,
+        matchedLow,
+      });
+      process.exitCode = 1;
       return;
     }
 

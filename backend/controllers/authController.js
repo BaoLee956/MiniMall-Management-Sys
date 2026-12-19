@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
-const ALLOWED_ROLES = ['Admin', 'Cashier'];
+const ALLOWED_ROLES = ['Admin', 'Cashier', 'Inventory'];
 
 export const register = async (req, res) => {
   try {
@@ -20,7 +20,7 @@ export const register = async (req, res) => {
     if (typeof normalizedRole !== 'string' || !ALLOWED_ROLES.includes(normalizedRole)) {
       return res.status(400).json({
         success: false,
-        message: 'Vai trò không hợp lệ. Chỉ chấp nhận Admin hoặc Cashier',
+        message: 'Vai trò không hợp lệ. Chỉ chấp nhận Admin, Cashier hoặc Inventory',
         data: null,
       });
     }

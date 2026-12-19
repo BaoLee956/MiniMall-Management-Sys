@@ -33,6 +33,11 @@ const productSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    minStock: {
+      type: Number,
+      default: 10,
+      min: [0, 'Tồn tối thiểu không được âm'],
+    },
     categoryId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Category',

@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 
-const ALLOWED_ROLES = ['Admin', 'Cashier'];
+const ALLOWED_ROLES = ['Admin', 'Cashier', 'Inventory'];
 
 export const getAllUsers = async (req, res) => {
   try {
@@ -44,7 +44,7 @@ export const updateUser = async (req, res) => {
     if (role !== undefined && (typeof role !== 'string' || !ALLOWED_ROLES.includes(role))) {
       return res.status(400).json({
         success: false,
-        message: 'Vai trò không hợp lệ. Chỉ chấp nhận Admin hoặc Cashier',
+        message: 'Vai trò không hợp lệ. Chỉ chấp nhận Admin, Cashier hoặc Inventory',
         data: null,
       });
     }
@@ -58,7 +58,7 @@ export const updateUser = async (req, res) => {
       });
     }
 
-    if (id === req.user.id && (isActive === false || role === 'Cashier')) {
+    if (id === req.user.id && (isActive === false || (role !== undefined && role !== 'Admin'))) {
       return res.status(400).json({
         success: false,
         message: 'Không thể tự khóa hoặc tự hạ quyền tài khoản của chính mình',

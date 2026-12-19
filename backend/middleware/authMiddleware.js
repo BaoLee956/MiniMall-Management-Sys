@@ -89,3 +89,41 @@ export const isAdmin = (req, res, next) => {
     });
   }
 };
+
+export const isInventory = (req, res, next) => {
+  try {
+    if (!req.user || req.user.role !== 'Inventory') {
+      return res.status(403).json({
+        success: false,
+        message: 'Chức năng này chỉ dành cho nhân viên Kiểm kho',
+        data: null,
+      });
+    }
+    return next();
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ khi kiểm tra quyền',
+      data: null,
+    });
+  }
+};
+
+export const isAdminOrInventory = (req, res, next) => {
+  try {
+    if (!req.user || (req.user.role !== 'Admin' && req.user.role !== 'Inventory')) {
+      return res.status(403).json({
+        success: false,
+        message: 'Bạn không có quyền truy cập dữ liệu kho',
+        data: null,
+      });
+    }
+    return next();
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ khi kiểm tra quyền',
+      data: null,
+    });
+  }
+};

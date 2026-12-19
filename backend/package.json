@@ -1,0 +1,26 @@
+{
+  "name": "minipos-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed:admin": "node scripts/seedAdmin.js",
+    "seed:catalog": "node scripts/seedCatalog.js",
+    "test:catalog": "node test/test-api.js",
+    "test:order": "node test/test-order.js",
+    "test:auth": "node test/test-auth.js",
+    "test:payment": "node test/test-payment.js",
+    "test:restock": "node test/test-restock.js",
+    "test": "node test/test-api.js && node test/test-order.js && node test/test-auth.js && node test/test-payment.js && node test/test-restock.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.9.5"
+  }
+}

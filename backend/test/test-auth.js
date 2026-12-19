@@ -68,6 +68,21 @@ const runAuthTests = async () => {
     });
     const usersListData = await usersListRes.json();
     const cashierSeedUser = usersListData.data?.find((u) => u.username === 'cashier');
+    const createSecondAdminRes = await fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ username: 'admin2', password: '12345678', role: 'Admin' }),
+    });
+    if (createSecondAdminRes.status !== 400) {
+      console.log(`Kết quả: [THẤT BẠI] Cho phép tạo thêm Admin thứ 2 (HTTP ${createSecondAdminRes.status})`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log('Kết quả: [ĐẠT] Đã chặn tạo thêm Admin thứ 2 (HTTP 400)');
+
     if (cashierSeedUser) {
       await fetch(`${BASE_URL}/users/${cashierSeedUser._id}`, {
         method: 'PATCH',
@@ -75,7 +90,7 @@ const runAuthTests = async () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${adminToken}`,
         },
-        body: JSON.stringify({ isActive: true, role: 'Cashier' }),
+        body: JSON.stringify({ isActive: true }),
       });
       await fetch(`${BASE_URL}/users/${cashierSeedUser._id}/reset-password`, {
         method: 'POST',
@@ -141,7 +156,19 @@ const runAuthTests = async () => {
       console.log(`Kết quả: [THẤT BẠI] Không chặn tự khóa Admin (HTTP ${selfLockRes.status})`);
       return;
     }
-    console.log('Kết quả: [ĐẠT] Đã chặn Admin tự khóa/hạ quyền chính mình (HTTP 400)');
+    const changeRoleRes = await fetch(`${BASE_URL}/users/${cashierUser._id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ role: 'Inventory' }),
+    });
+    if (changeRoleRes.status !== 400) {
+      console.log(`Kết quả: [THẤT BẠI] Không chặn đổi vai trò nhân viên (HTTP ${changeRoleRes.status})`);
+      return;
+    }
+    console.log('Kết quả: [ĐẠT] Đã chặn đổi vai trò tài khoản & chặn khóa Admin (HTTP 400)');
 
     const lockCashierRes = await fetch(`${BASE_URL}/users/${cashierUser._id}`, {
       method: 'PATCH',
@@ -249,7 +276,7 @@ const runAuthTests = async () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${adminToken}`,
         },
-        body: JSON.stringify({ isActive: true, role: 'Inventory' }),
+        body: JSON.stringify({ isActive: true }),
       });
       await fetch(`${BASE_URL}/users/${invSeedUser._id}/reset-password`, {
         method: 'POST',

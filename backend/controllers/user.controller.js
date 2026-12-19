@@ -1,8 +1,6 @@
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 
-const ALLOWED_ROLES = ['Admin', 'Cashier', 'Inventory'];
-
 export const getAllUsers = async (req, res) => {
   try {
     const users = await User.find().select('-password').sort({ createdAt: -1 });
@@ -25,26 +23,18 @@ export const updateUser = async (req, res) => {
     const { id } = req.params;
     const { isActive, role } = req.body;
 
-    if (isActive === undefined && role === undefined) {
+    if (role !== undefined) {
       return res.status(400).json({
         success: false,
-        message: 'Cần cung cấp trạng thái hoạt động hoặc vai trò để cập nhật',
+        message: 'Vai trò tài khoản được cố định khi tạo, không thể chuyển sang vị trí khác',
         data: null,
       });
     }
 
-    if (isActive !== undefined && typeof isActive !== 'boolean') {
+    if (typeof isActive !== 'boolean') {
       return res.status(400).json({
         success: false,
-        message: 'Trạng thái isActive phải là giá trị boolean',
-        data: null,
-      });
-    }
-
-    if (role !== undefined && (typeof role !== 'string' || !ALLOWED_ROLES.includes(role))) {
-      return res.status(400).json({
-        success: false,
-        message: 'Vai trò không hợp lệ. Chỉ chấp nhận Admin, Cashier hoặc Inventory',
+        message: 'Vui lòng cung cấp trạng thái hoạt động (isActive) hợp lệ',
         data: null,
       });
     }
@@ -58,40 +48,20 @@ export const updateUser = async (req, res) => {
       });
     }
 
-    if (id === req.user.id && (isActive === false || (role !== undefined && role !== 'Admin'))) {
+    if (targetUser.role === 'Admin') {
       return res.status(400).json({
         success: false,
-        message: 'Không thể tự khóa hoặc tự hạ quyền tài khoản của chính mình',
+        message: 'Tài khoản Admin duy nhất của hệ thống không thể bị khóa',
         data: null,
       });
     }
 
-    const nextActive = isActive !== undefined ? isActive : targetUser.isActive;
-    const nextRole = role !== undefined ? role : targetUser.role;
-
-    const isDeactivatingAdmin =
-      targetUser.role === 'Admin' &&
-      targetUser.isActive &&
-      (!nextActive || nextRole !== 'Admin');
-
-    if (isDeactivatingAdmin) {
-      const activeAdminCount = await User.countDocuments({ role: 'Admin', isActive: true });
-      if (activeAdminCount <= 1) {
-        return res.status(400).json({
-          success: false,
-          message: 'Hệ thống phải có ít nhất một Admin đang hoạt động',
-          data: null,
-        });
-      }
-    }
-
-    targetUser.isActive = nextActive;
-    targetUser.role = nextRole;
+    targetUser.isActive = isActive;
     await targetUser.save();
 
     return res.status(200).json({
       success: true,
-      message: 'Cập nhật tài khoản nhân viên thành công',
+      message: 'Cập nhật trạng thái nhân viên thành công',
       data: targetUser,
     });
   } catch (error) {

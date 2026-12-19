@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
-const ALLOWED_ROLES = ['Admin', 'Cashier', 'Inventory'];
+const ALLOWED_CREATE_ROLES = ['Cashier', 'Inventory'];
 
 export const register = async (req, res) => {
   try {
@@ -17,10 +17,10 @@ export const register = async (req, res) => {
     }
 
     const normalizedRole = role === undefined ? 'Cashier' : role;
-    if (typeof normalizedRole !== 'string' || !ALLOWED_ROLES.includes(normalizedRole)) {
+    if (typeof normalizedRole !== 'string' || !ALLOWED_CREATE_ROLES.includes(normalizedRole)) {
       return res.status(400).json({
         success: false,
-        message: 'Vai trò không hợp lệ. Chỉ chấp nhận Admin, Cashier hoặc Inventory',
+        message: 'Hệ thống chỉ có duy nhất 1 Admin. Chỉ được tạo tài khoản Thu ngân (Cashier) hoặc Kiểm kho (Inventory)',
         data: null,
       });
     }

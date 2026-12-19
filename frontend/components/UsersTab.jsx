@@ -170,36 +170,31 @@ export default function UsersTab({ onUnauthorized }) {
     {
       title: 'Hành động',
       key: 'actions',
-      render: (_, record) => (
-        <Space size="small" wrap>
-          <Button
-            size="small"
-            danger={record.isActive}
-            onClick={() => handlePatchUser(record._id, { isActive: !record.isActive })}
-          >
-            {record.isActive ? 'Khóa' : 'Mở khóa'}
-          </Button>
-          <Select
-            size="small"
-            value={record.role}
-            style={{ width: 120 }}
-            onChange={(val) => handlePatchUser(record._id, { role: val })}
-          >
-            <Select.Option value="Cashier">Thu ngân</Select.Option>
-            <Select.Option value="Inventory">Kiểm kho</Select.Option>
-            <Select.Option value="Admin">Admin</Select.Option>
-          </Select>
-          <Button
-            size="small"
-            onClick={() => {
-              resetForm.resetFields();
-              setResetUser(record);
-            }}
-          >
-            Đặt lại mật khẩu
-          </Button>
-        </Space>
-      ),
+      render: (_, record) => {
+        if (record.role === 'Admin') {
+          return <Tag color="gold">Admin duy nhất (cố định)</Tag>;
+        }
+        return (
+          <Space size="small" wrap>
+            <Button
+              size="small"
+              danger={record.isActive}
+              onClick={() => handlePatchUser(record._id, { isActive: !record.isActive })}
+            >
+              {record.isActive ? 'Khóa' : 'Mở khóa'}
+            </Button>
+            <Button
+              size="small"
+              onClick={() => {
+                resetForm.resetFields();
+                setResetUser(record);
+              }}
+            >
+              Đặt lại mật khẩu
+            </Button>
+          </Space>
+        );
+      },
     },
   ];
 
@@ -254,13 +249,12 @@ export default function UsersTab({ onUnauthorized }) {
           </Form.Item>
           <Form.Item
             name="role"
-            label="Vai trò"
+            label="Vai trò (cố định sau khi tạo)"
             rules={[{ required: true, message: 'Vui lòng chọn vai trò!' }]}
           >
             <Select>
               <Select.Option value="Cashier">Thu ngân (Cashier)</Select.Option>
               <Select.Option value="Inventory">Kiểm kho (Inventory)</Select.Option>
-              <Select.Option value="Admin">Quản trị (Admin)</Select.Option>
             </Select>
           </Form.Item>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>

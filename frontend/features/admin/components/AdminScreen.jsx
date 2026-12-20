@@ -48,7 +48,6 @@ export default function AdminScreen({ username, onLogout }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const screens = Grid.useBreakpoint();
   const isMobile = screens.md === false;
-  const [allProducts, setAllProducts] = useState([]);
   const [searchText, setSearchText] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
@@ -79,8 +78,6 @@ export default function AdminScreen({ username, onLogout }) {
           query: { includeInactive: 'true', includeStock: 'true', search, categoryId: selectedCategory },
           signal,
         });
-        // Danh sách đầy đủ (không lọc) dùng cho tab giám sát kho.
-        if (!search && !selectedCategory) setAllProducts(result.data);
         return result.data;
       } catch (error) {
         notifyApiError(messageApi, error, 'Không thể lấy danh sách sản phẩm');
@@ -302,10 +299,7 @@ export default function AdminScreen({ username, onLogout }) {
     }
     if (activeMenu === 'inventory') {
       return (
-        <InventoryTab
-          products={allProducts.length > 0 ? allProducts : products}
-          readOnly
-        />
+        <InventoryTab />
       );
     }
     if (activeMenu === 'users') {

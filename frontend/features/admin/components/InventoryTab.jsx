@@ -1,322 +1,48 @@
 'use client';
 
-import React, { useState } from 'react';
-import {
-  Table,
-  Button,
-  Modal,
-  Form,
-  Input,
-  InputNumber,
-  Select,
-  Tag,
-  Card,
-  Statistic,
-  Alert,
-  Row,
-  Col,
-  message,
-} from 'antd';
-import { apiRequest, notifyApiError } from '@/lib/api';
-import { useAsync } from '@/lib/useAsync';
+import { useState } from 'react';
+import { Alert, Button, Card, Col, Row, Select, Statistic, Tag, message } from 'antd';
+import LowStockTable from '@/features/inventory/components/LowStockTable';
+import FefoTable from '@/features/inventory/components/FefoTable';
+import BatchTable from '@/features/inventory/components/BatchTable';
+import RestockRequestTable from '@/features/inventory/components/RestockRequestTable';
+import StockLogTable from '@/features/inventory/components/StockLogTable';
+import { useInventoryData } from '@/features/inventory/hooks/useInventoryData';
 
-const ACTION_LABELS = {
-  IMPORT: { label: 'Nhập kho', color: 'green' },
-  ADJUST: { label: 'Kiểm kê', color: 'blue' },
-  DISPOSE: { label: 'Xuất hủy', color: 'red' },
-};
-
-export default function InventoryTab({ products, readOnly = false }) {
-  const [fefoBatches, setFefoBatches] = useState([]);
-  const [stockData, setStockData] = useState({ totalStock: 0, batches: [] });
-  const [lowStockItems, setLowStockItems] = useState([]);
-  const [logs, setLogs] = useState([]);
-  const [restockRequests, setRestockRequests] = useState([]);
-  const [restockSummary, setRestockSummary] = useState({
-    totalRequests: 0,
-    pendingCount: 0,
-    fulfilledCount: 0,
-    rejectedCount: 0,
-    avgLeadTimeMinutes: 0,
-  });
+// Tab "Giám sát kho" của Admin: chỉ xem, mọi nghiệp vụ kho do tài khoản Kiểm kho thực hiện.
+export default function InventoryTab() {
   const [fefoDays, setFefoDays] = useState(30);
-  const [importOpen, setImportOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
-
-  const { loading, reload: fetchInventoryData } = useAsync(
-    async (signal) => {
-      // Mỗi nguồn hiển thị độc lập: một nguồn lỗi thì giữ dữ liệu cũ của nguồn đó, không chặn các nguồn khác.
-      const results = await Promise.allSettled([
-        apiRequest('/inventory/fefo', { query: { days: fefoDays }, signal }),
-        apiRequest('/inventory', { signal }),
-        apiRequest('/inventory/low-stock', { signal }),
-        apiRequest('/inventory/logs', { query: { limit: 30 }, signal }),
-        apiRequest('/restock-requests', { query: { limit: 30 }, signal }),
-        apiRequest('/restock-requests/summary', { signal }),
-      ]);
-      if (signal.aborted) return;
-      const errors = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
-      if (errors.some((e) => e?.sessionExpired)) return;
-
-      const [fefo, stock, low, logsRes, restock, summary] = results.map((r) =>
-        r.status === 'fulfilled' ? r.value : null
-      );
-      if (fefo) setFefoBatches(fefo.data || []);
-      if (stock) setStockData(stock.data || { totalStock: 0, batches: [] });
-      if (low) setLowStockItems(low.data || []);
-      if (logsRes) setLogs(logsRes.data || []);
-      if (restock) setRestockRequests(restock.data || []);
-      if (summary?.data) setRestockSummary(summary.data);
-
-      // Chỉ báo lỗi khi mất kết nối, như trước đây.
-      const networkError = errors.find((e) => e?.status === 0);
-      if (networkError) messageApi.error('Lỗi kết nối máy chủ khi tải dữ liệu kho');
-    },
-    [fefoDays]
-  );
-
-  const handleImport = async (values) => {
-    setSubmitting(true);
-    try {
-      const payload = {
-        productId: values.productId,
-        batchCode: values.batchCode.trim(),
-        quantity: Number(values.quantity),
-        costPrice: Number(values.costPrice),
-        expirationDate: values.expirationDate ? values.expirationDate : null,
-      };
-
-      const result = await apiRequest('/inventory/import', { method: 'POST', body: payload });
-      messageApi.success(result.message || 'Nhập kho thành công!');
-      setImportOpen(false);
-      form.resetFields();
-      fetchInventoryData();
-    } catch (error) {
-      notifyApiError(messageApi, error, 'Nhập kho thất bại!');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const getExpiryStatus = (expDate) => {
-    const now = Date.now();
-    const expTime = new Date(expDate).getTime();
-    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-    if (expTime <= now) {
-      return { label: 'Đã hết hạn', color: 'red', bg: '#fff1f0' };
-    }
-    if (expTime <= now + sevenDaysMs) {
-      return { label: 'Sắp hết hạn (<= 7 ngày)', color: 'orange', bg: '#fffbe6' };
-    }
-    return { label: `Hết hạn trong ${fefoDays} ngày`, color: 'blue', bg: '' };
-  };
-
-  const lowStockColumns = [
-    {
-      title: 'Sản phẩm',
-      key: 'name',
-      render: (_, record) => (
-        <div>
-          <strong>{record.name}</strong>
-          <div style={{ fontSize: 12, color: '#8c8c8c' }}>{record.barcode}</div>
-        </div>
-      ),
-    },
-    { title: 'Danh mục', dataIndex: 'categoryName', key: 'categoryName' },
-    {
-      title: 'Tồn khả dụng',
-      dataIndex: 'stock',
-      key: 'stock',
-      align: 'right',
-      render: (val) => (
-        <strong style={{ color: val === 0 ? '#cf1322' : '#d46b08' }}>{val}</strong>
-      ),
-    },
-    { title: 'Định mức tối thiểu', dataIndex: 'minStock', key: 'minStock', align: 'right' },
-    {
-      title: 'Cần nhập thêm',
-      dataIndex: 'shortage',
-      key: 'shortage',
-      align: 'right',
-      render: (val) => <strong>{val}</strong>,
-    },
-    {
-      title: 'Mức độ',
-      dataIndex: 'severity',
-      key: 'severity',
-      render: (severity) =>
-        severity === 'OUT' ? (
-          <Tag color="red">Hết hàng</Tag>
-        ) : (
-          <Tag color="orange">Sắp hết hàng</Tag>
-        ),
-    },
-  ];
-
-  const fefoColumns = [
-    {
-      title: 'Sản phẩm',
-      dataIndex: 'productId',
-      key: 'productId',
-      render: (p) => (p ? `${p.name} (${p.barcode})` : '-'),
-    },
-    { title: 'Mã lô', dataIndex: 'batchCode', key: 'batchCode' },
-    { title: 'SL còn', dataIndex: 'quantity', key: 'quantity', align: 'right' },
-    {
-      title: 'Giá nhập',
-      dataIndex: 'costPrice',
-      key: 'costPrice',
-      align: 'right',
-      render: (v) => `${Number(v || 0).toLocaleString('vi-VN')} đ`,
-    },
-    {
-      title: 'Hạn sử dụng',
-      dataIndex: 'expirationDate',
-      key: 'expirationDate',
-      render: (v) => (v ? new Date(v).toLocaleDateString('vi-VN') : 'Không HSD'),
-    },
-    {
-      title: 'Cảnh báo',
-      key: 'warning',
-      render: (_, record) => {
-        const status = getExpiryStatus(record.expirationDate);
-        return <Tag color={status.color}>{status.label}</Tag>;
-      },
-    },
-  ];
-
-  const stockColumns = [
-    {
-      title: 'Sản phẩm',
-      dataIndex: 'productId',
-      key: 'productId',
-      render: (p) => (p ? `${p.name} (${p.barcode})` : '-'),
-    },
-    { title: 'Mã lô', dataIndex: 'batchCode', key: 'batchCode' },
-    { title: 'SL tồn', dataIndex: 'quantity', key: 'quantity', align: 'right' },
-    {
-      title: 'Giá vốn',
-      dataIndex: 'costPrice',
-      key: 'costPrice',
-      align: 'right',
-      render: (v) => `${Number(v || 0).toLocaleString('vi-VN')} đ`,
-    },
-    {
-      title: 'Hạn sử dụng',
-      dataIndex: 'expirationDate',
-      key: 'expirationDate',
-      render: (v) => (v ? new Date(v).toLocaleDateString('vi-VN') : 'Không có HSD'),
-    },
-  ];
-
-  const logColumns = [
-    {
-      title: 'Thời gian',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      render: (v) => (v ? new Date(v).toLocaleString('vi-VN') : '-'),
-    },
-    {
-      title: 'Sản phẩm',
-      dataIndex: 'productId',
-      key: 'productId',
-      render: (p) => (p ? `${p.name} (${p.barcode})` : '-'),
-    },
-    { title: 'Mã lô', dataIndex: 'batchCode', key: 'batchCode' },
-    {
-      title: 'Nghiệp vụ',
-      dataIndex: 'action',
-      key: 'action',
-      render: (action) => {
-        const cfg = ACTION_LABELS[action] || { label: action, color: 'default' };
-        return <Tag color={cfg.color}>{cfg.label}</Tag>;
-      },
-    },
-    {
-      title: 'Thay đổi',
-      dataIndex: 'quantityChange',
-      key: 'quantityChange',
-      align: 'right',
-      render: (v) => (
-        <strong style={{ color: v > 0 ? '#389e0d' : '#cf1322' }}>
-          {v > 0 ? `+${v}` : v}
-        </strong>
-      ),
-    },
-    { title: 'Tồn sau', dataIndex: 'newQty', key: 'newQty', align: 'right' },
-    { title: 'Lý do', dataIndex: 'reason', key: 'reason' },
-    {
-      title: 'Người thực hiện',
-      dataIndex: 'performedBy',
-      key: 'performedBy',
-      render: (u) => (u ? u.username : '-'),
-    },
-  ];
-
-  const restockColumns = [
-    {
-      title: 'Sản phẩm',
-      dataIndex: 'productId',
-      key: 'productId',
-      render: (p) => (p ? `${p.name} (${p.barcode})` : '-'),
-    },
-    {
-      title: 'Thu ngân báo',
-      dataIndex: 'requestedBy',
-      key: 'requestedBy',
-      render: (u) => (u ? <Tag color="cyan">{u.username}</Tag> : '-'),
-    },
-    { title: 'SL đề xuất', dataIndex: 'requestedQuantity', key: 'requestedQuantity', align: 'right' },
-    {
-      title: 'Kiểm kho xử lý',
-      dataIndex: 'fulfilledBy',
-      key: 'fulfilledBy',
-      render: (u) => (u ? <Tag color="purple">{u.username}</Tag> : '-'),
-    },
-    {
-      title: 'Mã lô / Ghi chú',
-      key: 'note',
-      render: (_, record) => (
-        <div style={{ fontSize: 12 }}>
-          {record.fulfilledBatchCode && <code>{record.fulfilledBatchCode}</code>}
-          <div>{record.resolutionNote || record.note || '-'}</div>
-        </div>
-      ),
-    },
-    {
-      title: 'Trạng thái',
-      dataIndex: 'status',
-      key: 'status',
-      render: (status) => {
-        if (status === 'PENDING') return <Tag color="gold">Chờ nhập</Tag>;
-        if (status === 'FULFILLED') return <Tag color="green">Đã nhập bổ sung</Tag>;
-        return <Tag color="red">Từ chối</Tag>;
-      },
-    },
-    {
-      title: 'Thời gian gửi',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      render: (v) => (v ? new Date(v).toLocaleString('vi-VN') : '-'),
-    },
-  ];
+  const {
+    fefoBatches,
+    batchesData: stockData,
+    lowStockItems,
+    logs,
+    restockRequests,
+    restockSummary,
+    loading,
+    reload,
+  } = useInventoryData({
+    messageApi,
+    fefoDays,
+    logLimit: 30,
+    restockLimit: 30,
+    withSummary: true,
+    partialOnNetworkError: true,
+  });
 
   const outOfStockCount = lowStockItems.filter((item) => item.severity === 'OUT').length;
 
   return (
     <div>
       {contextHolder}
-      {readOnly && (
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          title="Chế độ xem giám sát của Admin"
-          description="Admin theo dõi tồn kho, thiếu hàng và cảnh báo FEFO. Việc nhập kho, kiểm kê điều chỉnh và xuất hủy do tài khoản Kiểm kho thực hiện."
-        />
-      )}
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 16 }}
+        title="Chế độ xem giám sát của Admin"
+        description="Admin theo dõi tồn kho, thiếu hàng và cảnh báo FEFO. Việc nhập kho, kiểm kê điều chỉnh và xuất hủy do tài khoản Kiểm kho thực hiện."
+      />
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={8}>
@@ -362,15 +88,10 @@ export default function InventoryTab({ products, readOnly = false }) {
             <Select.Option value={30}>30 ngày tới</Select.Option>
             <Select.Option value={90}>90 ngày tới</Select.Option>
           </Select>
-          <Button onClick={fetchInventoryData} loading={loading}>
+          <Button onClick={reload} loading={loading}>
             Làm mới
           </Button>
         </div>
-        {!readOnly && (
-          <Button type="primary" onClick={() => setImportOpen(true)}>
-            Nhập kho theo lô
-          </Button>
-        )}
       </div>
 
       <Card
@@ -378,15 +99,7 @@ export default function InventoryTab({ products, readOnly = false }) {
         size="small"
         style={{ marginBottom: 16 }}
       >
-        <Table
-          rowKey="_id"
-          columns={lowStockColumns}
-          dataSource={lowStockItems}
-          loading={loading}
-          scroll={{ x: 'max-content' }}
-          pagination={{ pageSize: 6 }}
-          bordered
-        />
+        <LowStockTable items={lowStockItems} loading={loading} readOnly pageSize={6} />
       </Card>
 
       <Card
@@ -394,19 +107,7 @@ export default function InventoryTab({ products, readOnly = false }) {
         size="small"
         style={{ marginBottom: 16 }}
       >
-        <Table
-          rowKey="_id"
-          columns={fefoColumns}
-          dataSource={fefoBatches}
-          loading={loading}
-          scroll={{ x: 'max-content' }}
-          pagination={{ pageSize: 6 }}
-          bordered
-          onRow={(record) => {
-            const status = getExpiryStatus(record.expirationDate);
-            return status.bg ? { style: { backgroundColor: status.bg } } : {};
-          }}
-        />
+        <FefoTable batches={fefoBatches} loading={loading} fefoDays={fefoDays} readOnly pageSize={6} />
       </Card>
 
       <Card
@@ -414,15 +115,7 @@ export default function InventoryTab({ products, readOnly = false }) {
         size="small"
         style={{ marginBottom: 16 }}
       >
-        <Table
-          rowKey="_id"
-          columns={stockColumns}
-          dataSource={stockData.batches || []}
-          loading={loading}
-          scroll={{ x: 'max-content' }}
-          pagination={{ pageSize: 8 }}
-          bordered
-        />
+        <BatchTable batches={stockData.batches || []} loading={loading} readOnly pageSize={8} />
       </Card>
 
       <Card
@@ -438,105 +131,12 @@ export default function InventoryTab({ products, readOnly = false }) {
           </div>
         }
       >
-        <Table
-          rowKey="_id"
-          columns={restockColumns}
-          dataSource={restockRequests}
-          loading={loading}
-          scroll={{ x: 'max-content' }}
-          pagination={{ pageSize: 6 }}
-          bordered
-        />
+        <RestockRequestTable requests={restockRequests} loading={loading} readOnly pageSize={6} />
       </Card>
 
       <Card title="Nhật ký thao tác kho gần đây" size="small">
-        <Table
-          rowKey="_id"
-          columns={logColumns}
-          dataSource={logs}
-          loading={loading}
-          scroll={{ x: 'max-content' }}
-          pagination={{ pageSize: 6 }}
-          bordered
-        />
+        <StockLogTable logs={logs} loading={loading} readOnly pageSize={6} />
       </Card>
-
-      {!readOnly && (
-        <Modal
-          title="Nhập kho theo lô"
-          open={importOpen}
-          onCancel={() => {
-            setImportOpen(false);
-            form.resetFields();
-          }}
-          footer={null}
-          destroyOnHidden
-        >
-          <Form form={form} layout="vertical" onFinish={handleImport} style={{ marginTop: 12 }}>
-            <Form.Item
-              name="productId"
-              label="Sản phẩm"
-              rules={[{ required: true, message: 'Vui lòng chọn sản phẩm!' }]}
-            >
-              <Select showSearch optionFilterProp="children" placeholder="Chọn sản phẩm">
-                {products.map((p) => (
-                  <Select.Option key={p._id} value={p._id}>
-                    {p.name} ({p.barcode})
-                  </Select.Option>
-                ))}
-              </Select>
-            </Form.Item>
-
-            <Form.Item
-              name="batchCode"
-              label="Mã lô hàng"
-              rules={[{ required: true, message: 'Vui lòng nhập mã lô hàng!' }]}
-            >
-              <Input placeholder="Ví dụ: LO-202612-01" />
-            </Form.Item>
-
-            <Form.Item
-              name="quantity"
-              label="Số lượng nhập"
-              rules={[{ required: true, message: 'Vui lòng nhập số lượng!' }]}
-            >
-              <InputNumber style={{ width: '100%' }} min={1} precision={0} placeholder="Nhập số lượng" />
-            </Form.Item>
-
-            <Form.Item
-              name="costPrice"
-              label="Giá vốn đơn vị (VNĐ)"
-              rules={[{ required: true, message: 'Vui lòng nhập giá vốn!' }]}
-            >
-              <InputNumber
-                style={{ width: '100%' }}
-                min={0}
-                placeholder="Nhập giá vốn"
-                formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                parser={(value) => value.replace(/\$\s?|(,*)/g, '')}
-              />
-            </Form.Item>
-
-            <Form.Item name="expirationDate" label="Hạn sử dụng (để trống nếu không có)">
-              <Input type="date" />
-            </Form.Item>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <Button
-                onClick={() => {
-                  setImportOpen(false);
-                  form.resetFields();
-                }}
-              >
-                Hủy
-              </Button>
-              <Button type="primary" htmlType="submit" loading={submitting}>
-                Lưu phiếu nhập
-              </Button>
-            </div>
-          </Form>
-        </Modal>
-      )}
     </div>
   );
 }

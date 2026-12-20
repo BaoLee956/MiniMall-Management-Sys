@@ -66,6 +66,11 @@ const restockRequestSchema = new mongoose.Schema(
 
 restockRequestSchema.index({ status: 1, createdAt: -1 });
 restockRequestSchema.index({ productId: 1, status: 1 });
+// Mỗi sản phẩm chỉ có tối đa một đề xuất đang chờ xử lý (chặn gửi trùng đồng thời).
+restockRequestSchema.index(
+  { productId: 1 },
+  { unique: true, partialFilterExpression: { status: 'PENDING' }, name: 'uniq_pending_per_product' }
+);
 
 const RestockRequest = mongoose.model('RestockRequest', restockRequestSchema);
 

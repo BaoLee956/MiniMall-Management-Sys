@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import RestockRequest from '../models/restockRequest.model.js';
 import Product from '../models/product.model.js';
 import Inventory from '../models/inventory.model.js';
@@ -89,6 +90,13 @@ export const createRestockRequest = async (req, res) => {
       data: populated,
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Sản phẩm này đã có đề xuất bổ sung đang chờ Kiểm kho xử lý',
+        data: null,
+      });
+    }
     if (error.name === 'CastError') {
       return res.status(400).json({
         success: false,
@@ -256,57 +264,77 @@ export const fulfillRestockRequest = async (req, res) => {
       }
     }
 
-    const requestDoc = await RestockRequest.findById(id).populate('requestedBy', 'username');
-    if (!requestDoc) {
-      return res.status(404).json({
-        success: false,
-        message: 'Không tìm thấy đề xuất nhập hàng',
-        data: null,
+    const now = new Date();
+    let fulfilledId = null;
+    let batch = null;
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        // Chỉ một yêu cầu chuyển được đề xuất từ PENDING sang FULFILLED.
+        const requestDoc = await RestockRequest.findOneAndUpdate(
+          { _id: id, status: 'PENDING' },
+          { $set: { status: 'FULFILLED', fulfilledBy: req.user.id, fulfilledAt: now } },
+          { new: true, session }
+        ).populate({ path: 'requestedBy', select: 'username', options: { session } });
+
+        if (!requestDoc) {
+          const exists = await RestockRequest.exists({ _id: id }).session(session);
+          throw new RestockStateError(exists ? 400 : 404);
+        }
+
+        [batch] = await Inventory.create(
+          [
+            {
+              productId: requestDoc.productId,
+              batchCode: batchCode.trim(),
+              quantity: parsedQuantity,
+              costPrice: parsedCostPrice,
+              expirationDate: parsedExpiration,
+            },
+          ],
+          { session }
+        );
+
+        const cleanNote =
+          typeof resolutionNote === 'string' && resolutionNote.trim()
+            ? resolutionNote.trim()
+            : `Nhập bổ sung theo đề xuất của ${requestDoc.requestedBy?.username || 'thu ngân'}`;
+
+        await InventoryLog.create(
+          [
+            {
+              productId: batch.productId,
+              batchId: batch._id,
+              batchCode: batch.batchCode,
+              action: 'IMPORT',
+              quantityChange: parsedQuantity,
+              previousQty: 0,
+              newQty: parsedQuantity,
+              reason: cleanNote,
+              performedBy: req.user.id,
+            },
+          ],
+          { session }
+        );
+
+        await RestockRequest.updateOne(
+          { _id: requestDoc._id },
+          {
+            $set: {
+              fulfilledBatchId: batch._id,
+              fulfilledBatchCode: batch.batchCode,
+              resolutionNote: cleanNote,
+            },
+          },
+          { session }
+        );
+        fulfilledId = requestDoc._id;
       });
+    } finally {
+      await session.endSession();
     }
 
-    if (requestDoc.status !== 'PENDING') {
-      return res.status(400).json({
-        success: false,
-        message: 'Đề xuất nhập hàng này đã được xử lý trước đó',
-        data: null,
-      });
-    }
-
-    const batch = await Inventory.create({
-      productId: requestDoc.productId,
-      batchCode: batchCode.trim(),
-      quantity: parsedQuantity,
-      costPrice: parsedCostPrice,
-      expirationDate: parsedExpiration,
-    });
-
-    const cleanNote =
-      typeof resolutionNote === 'string' && resolutionNote.trim()
-        ? resolutionNote.trim()
-        : `Nhập bổ sung theo đề xuất của ${requestDoc.requestedBy?.username || 'thu ngân'}`;
-
-    await InventoryLog.create({
-      productId: batch.productId,
-      batchId: batch._id,
-      batchCode: batch.batchCode,
-      action: 'IMPORT',
-      quantityChange: parsedQuantity,
-      previousQty: 0,
-      newQty: parsedQuantity,
-      reason: cleanNote,
-      performedBy: req.user.id,
-    });
-
-    requestDoc.status = 'FULFILLED';
-    requestDoc.fulfilledBy = req.user.id;
-    requestDoc.fulfilledAt = new Date();
-    requestDoc.fulfilledBatchId = batch._id;
-    requestDoc.fulfilledBatchCode = batch.batchCode;
-    requestDoc.resolutionNote = cleanNote;
-    await requestDoc.save();
-
-    const populatedRequest = await RestockRequest.findById(requestDoc._id)
+    const populatedRequest = await RestockRequest.findById(fulfilledId)
       .populate('productId', 'name barcode retailPrice minStock')
       .populate('requestedBy', 'username role')
       .populate('fulfilledBy', 'username role');
@@ -320,6 +348,13 @@ export const fulfillRestockRequest = async (req, res) => {
       },
     });
   } catch (error) {
+    if (error instanceof RestockStateError) {
+      return res.status(error.status).json({
+        success: false,
+        message: error.message,
+        data: null,
+      });
+    }
     if (error.code === 11000) {
       return res.status(409).json({
         success: false,
@@ -355,28 +390,27 @@ export const rejectRestockRequest = async (req, res) => {
       });
     }
 
-    const requestDoc = await RestockRequest.findById(id);
+    // Chỉ một yêu cầu chuyển được đề xuất từ PENDING sang REJECTED.
+    const requestDoc = await RestockRequest.findOneAndUpdate(
+      { _id: id, status: 'PENDING' },
+      {
+        $set: {
+          status: 'REJECTED',
+          fulfilledBy: req.user.id,
+          fulfilledAt: new Date(),
+          resolutionNote: resolutionNote.trim(),
+        },
+      },
+      { new: true }
+    );
     if (!requestDoc) {
-      return res.status(404).json({
+      const error = new RestockStateError((await RestockRequest.exists({ _id: id })) ? 400 : 404);
+      return res.status(error.status).json({
         success: false,
-        message: 'Không tìm thấy đề xuất nhập hàng',
+        message: error.message,
         data: null,
       });
     }
-
-    if (requestDoc.status !== 'PENDING') {
-      return res.status(400).json({
-        success: false,
-        message: 'Đề xuất nhập hàng này đã được xử lý trước đó',
-        data: null,
-      });
-    }
-
-    requestDoc.status = 'REJECTED';
-    requestDoc.fulfilledBy = req.user.id;
-    requestDoc.fulfilledAt = new Date();
-    requestDoc.resolutionNote = resolutionNote.trim();
-    await requestDoc.save();
 
     const populatedRequest = await RestockRequest.findById(requestDoc._id)
       .populate('productId', 'name barcode retailPrice minStock')
@@ -403,3 +437,10 @@ export const rejectRestockRequest = async (req, res) => {
     });
   }
 };
+
+class RestockStateError extends Error {
+  constructor(status) {
+    super(status === 404 ? 'Không tìm thấy đề xuất nhập hàng' : 'Đề xuất nhập hàng này đã được xử lý trước đó');
+    this.status = status;
+  }
+}

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { Suspense, useEffect, useState, useCallback } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Card, Input, Button, Tag, Alert, Spin, Typography } from 'antd';
 import { apiRequest } from '@/lib/api';
+import { useAsync } from '@/lib/useAsync';
 
 // Trang mở từ điện thoại khách: không đăng nhập (auth: false).
 const sandboxRequest = (ref, action = '', options = {}) =>
@@ -18,37 +19,37 @@ const { Title, Text } = Typography;
 function MomoSandboxContent() {
   const searchParams = useSearchParams();
   const ref = searchParams.get('ref') || '';
-  const [session, setSession] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [otp, setOtp] = useState('123456');
-  const [feedback, setFeedback] = useState(null);
+  const [actionFeedback, setFeedback] = useState(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
-  const loadSession = useCallback(async () => {
-    if (!ref) {
-      setLoading(false);
-      setFeedback({ type: 'error', text: 'Thiếu mã giao dịch (?ref=...)' });
-      return;
-    }
-    setLoading(true);
-    try {
-      const result = await sandboxRequest(ref);
-      setSession(result.data);
+  const {
+    data: session,
+    loading,
+    error: loadError,
+    reload: loadSession,
+    setData: setSession,
+  } = useAsync(
+    async (signal) => {
+      const result = await sandboxRequest(ref, '', { signal });
+      // Tải lại thành công thì bỏ thông báo cũ, giao diện hiển thị theo trạng thái mới.
       setFeedback(null);
-    } catch (error) {
-      setFeedback({
-        type: 'error',
-        text: errorText(error, 'Không tìm thấy giao dịch', 'Không thể kết nối tới máy chủ MiniPOS'),
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [ref]);
+      return result.data;
+    },
+    [ref],
+    { enabled: Boolean(ref), initialData: null }
+  );
 
-  useEffect(() => {
-    loadSession();
-  }, [loadSession]);
+  let feedback = actionFeedback;
+  if (!ref) {
+    feedback = { type: 'error', text: 'Thiếu mã giao dịch (?ref=...)' };
+  } else if (!feedback && loadError) {
+    feedback = {
+      type: 'error',
+      text: errorText(loadError, 'Không tìm thấy giao dịch', 'Không thể kết nối tới máy chủ MiniPOS'),
+    };
+  }
 
   useEffect(() => {
     if (!session?.expiresAt) return;

@@ -1,63 +1,50 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Modal, Button } from 'antd';
 import JsBarcode from 'jsbarcode';
 import { useReactToPrint } from 'react-to-print';
 
+const drawToCanvas = (code, format) => {
+  const canvas = document.createElement('canvas');
+  JsBarcode(canvas, code, {
+    format,
+    width: 2,
+    height: 68,
+    displayValue: true,
+    fontSize: 15,
+    margin: 12,
+    background: '#ffffff',
+    lineColor: '#000000',
+  });
+  return canvas.toDataURL('image/png');
+};
+
+// Vẽ mã vạch thành ảnh PNG: mã 13 số dùng EAN-13, còn lại (hoặc EAN-13 lỗi checksum) dùng CODE128.
+const renderBarcode = (product) => {
+  if (!product) return { barcodeDataUrl: '', renderError: '' };
+  const code = String(product.barcode || '').trim();
+  if (!code) return { barcodeDataUrl: '', renderError: 'Sản phẩm chưa có mã vạch' };
+
+  const formats = /^\d{13}$/.test(code) ? ['EAN13', 'CODE128'] : ['CODE128'];
+  for (const format of formats) {
+    try {
+      return { barcodeDataUrl: drawToCanvas(code, format), renderError: '' };
+    } catch {
+      // thử định dạng tiếp theo
+    }
+  }
+  return { barcodeDataUrl: '', renderError: `Không thể tạo hình mã vạch cho mã "${code}"` };
+};
+
 export default function BarcodeLabelModal({ product, onClose }) {
   const printRef = useRef(null);
-  const [barcodeDataUrl, setBarcodeDataUrl] = useState('');
-  const [renderError, setRenderError] = useState('');
+  const { barcodeDataUrl, renderError } = useMemo(() => renderBarcode(product), [product]);
 
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: product ? `Tem_${product.barcode}` : 'Tem_Ma_Vach',
   });
-
-  useEffect(() => {
-    if (!product) {
-      setBarcodeDataUrl('');
-      setRenderError('');
-      return;
-    }
-
-    const code = String(product.barcode || '').trim();
-    if (!code) {
-      setBarcodeDataUrl('');
-      setRenderError('Sản phẩm chưa có mã vạch');
-      return;
-    }
-
-    const drawToCanvas = (format) => {
-      const canvas = document.createElement('canvas');
-      JsBarcode(canvas, code, {
-        format,
-        width: 2,
-        height: 68,
-        displayValue: true,
-        fontSize: 15,
-        margin: 12,
-        background: '#ffffff',
-        lineColor: '#000000',
-      });
-      return canvas.toDataURL('image/png');
-    };
-
-    const primaryFormat = /^\d{13}$/.test(code) ? 'EAN13' : 'CODE128';
-    try {
-      setBarcodeDataUrl(drawToCanvas(primaryFormat));
-      setRenderError('');
-    } catch {
-      try {
-        setBarcodeDataUrl(drawToCanvas('CODE128'));
-        setRenderError('');
-      } catch {
-        setBarcodeDataUrl('');
-        setRenderError(`Không thể tạo hình mã vạch cho mã "${code}"`);
-      }
-    }
-  }, [product]);
 
   return (
     <Modal
@@ -104,6 +91,7 @@ export default function BarcodeLabelModal({ product, onClose }) {
               {Number(product.retailPrice || 0).toLocaleString('vi-VN')} đ
             </div>
             {barcodeDataUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- ảnh mã vạch là data URL vẽ từ canvas
               <img
                 src={barcodeDataUrl}
                 alt={product.barcode}

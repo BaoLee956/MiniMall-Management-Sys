@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Layout,
   Menu,
@@ -19,6 +19,7 @@ import {
   Typography,
 } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
+import { useApiData, useAsync } from '@/lib/useAsync';
 import UsersTab from '@/components/UsersTab';
 import ReportsTab from '@/components/ReportsTab';
 import InventoryTab from '@/components/InventoryTab';
@@ -43,13 +44,10 @@ export default function AdminScreen({ username, onLogout }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const screens = Grid.useBreakpoint();
   const isMobile = screens.md === false;
-  const [products, setProducts] = useState([]);
   const [allProducts, setAllProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
   const [searchText, setSearchText] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [barcodeProduct, setBarcodeProduct] = useState(null);
@@ -65,41 +63,35 @@ export default function AdminScreen({ username, onLogout }) {
     return () => clearTimeout(timer);
   }, [searchText]);
 
-  const fetchProducts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await apiRequest('/products', {
-        query: {
-          includeInactive: 'true',
-          includeStock: 'true',
-          search: debouncedSearch.trim(),
-          categoryId: selectedCategory,
-        },
-      });
-      setProducts(result.data);
-      if (!debouncedSearch.trim() && !selectedCategory) {
-        setAllProducts(result.data);
+  const {
+    data: products,
+    loading,
+    reload: fetchProducts,
+  } = useAsync(
+    async (signal) => {
+      const search = debouncedSearch.trim();
+      try {
+        const result = await apiRequest('/products', {
+          query: { includeInactive: 'true', includeStock: 'true', search, categoryId: selectedCategory },
+          signal,
+        });
+        // Danh sách đầy đủ (không lọc) dùng cho tab giám sát kho.
+        if (!search && !selectedCategory) setAllProducts(result.data);
+        return result.data;
+      } catch (error) {
+        notifyApiError(messageApi, error, 'Không thể lấy danh sách sản phẩm');
+        throw error;
       }
-    } catch (error) {
-      notifyApiError(messageApi, error, 'Không thể lấy danh sách sản phẩm');
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedSearch, selectedCategory, messageApi]);
+    },
+    [debouncedSearch, selectedCategory],
+    { initialData: [] }
+  );
 
-  const fetchCategories = useCallback(async () => {
-    try {
-      const result = await apiRequest('/categories');
-      setCategories(result.data);
-    } catch (error) {
-      notifyApiError(messageApi, error, 'Không thể lấy danh sách danh mục');
-    }
-  }, [messageApi]);
-
-  useEffect(() => {
-    fetchProducts();
-    fetchCategories();
-  }, [fetchProducts, fetchCategories]);
+  const { data: categories, reload: fetchCategories } = useApiData('/categories', {
+    messageApi,
+    errorMessage: 'Không thể lấy danh sách danh mục',
+    initialData: [],
+  });
 
   const handleOpenModal = () => {
     setEditingProduct(null);
@@ -181,6 +173,7 @@ export default function AdminScreen({ username, onLogout }) {
       render: (text, record) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {record.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- ảnh sản phẩm là URL bất kỳ do Admin nhập, next/image không tối ưu được
             <img
               src={record.imageUrl}
               alt={text}

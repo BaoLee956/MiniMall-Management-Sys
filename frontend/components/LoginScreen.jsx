@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import { Card, Form, Input, Button, Typography, message } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
+import { saveSession } from '@/lib/session';
 
 const { Title } = Typography;
 
-export default function LoginScreen({ onLoginSuccess }) {
+export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [messageApi, contextHolder] = message.useMessage();
 
@@ -19,11 +20,12 @@ export default function LoginScreen({ onLoginSuccess }) {
         body: { username: values.username, password: values.password },
         auth: false,
       });
-      const name = result.data?.username || values.username;
-      localStorage.setItem('token', result.token);
-      localStorage.setItem('role', result.role);
-      localStorage.setItem('username', name);
-      onLoginSuccess(result.role, name);
+      // Lưu phiên làm màn hình gốc chuyển sang màn của vai trò tương ứng.
+      saveSession({
+        token: result.token,
+        role: result.role,
+        username: result.data?.username || values.username,
+      });
     } catch (error) {
       notifyApiError(messageApi, error, 'Sai tài khoản hoặc mật khẩu');
     } finally {

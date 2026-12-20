@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Layout,
   Menu,
@@ -26,6 +26,7 @@ import {
   message,
 } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
+import { useAsync } from '@/lib/useAsync';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 
 const { Sider, Header, Content } = Layout;
@@ -61,7 +62,6 @@ export default function InventoryScreen({ username, onLogout }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const screens = Grid.useBreakpoint();
   const isMobile = screens.md === false;
-  const [loading, setLoading] = useState(false);
   const [products, setProducts] = useState([]);
   const [lowStockItems, setLowStockItems] = useState([]);
   const [fefoBatches, setFefoBatches] = useState([]);
@@ -100,20 +100,22 @@ export default function InventoryScreen({ username, onLogout }) {
     return () => clearTimeout(timer);
   }, [productSearch]);
 
-  const fetchAllData = useCallback(async () => {
-    setLoading(true);
-    try {
+  const { loading, reload: fetchAllData } = useAsync(
+    async (signal) => {
       // allSettled: mỗi danh sách lỗi riêng thì chỉ bỏ qua danh sách đó (giữ hành vi cũ).
       const [productsRes, lowRes, fefoRes, batchesRes, logsRes, restockRes] = await Promise.allSettled([
         apiRequest('/products', {
           query: { includeStock: 'true', search: debouncedSearch.trim() },
+          signal,
         }),
-        apiRequest('/inventory/low-stock'),
-        apiRequest('/inventory/fefo', { query: { days: fefoDays } }),
-        apiRequest('/inventory', { query: { includeExpired: includeExpired ? 'true' : 'false' } }),
-        apiRequest('/inventory/logs', { query: { limit: 100, action: logActionFilter } }),
-        apiRequest('/restock-requests', { query: { limit: 100 } }),
+        apiRequest('/inventory/low-stock', { signal }),
+        apiRequest('/inventory/fefo', { query: { days: fefoDays }, signal }),
+        apiRequest('/inventory', { query: { includeExpired: includeExpired ? 'true' : 'false' }, signal }),
+        apiRequest('/inventory/logs', { query: { limit: 100, action: logActionFilter }, signal }),
+        apiRequest('/restock-requests', { query: { limit: 100 }, signal }),
       ]);
+      // Bộ lọc đã đổi trong lúc tải: bỏ kết quả cũ, lần tải mới sẽ cập nhật.
+      if (signal.aborted) return;
 
       const failures = [productsRes, lowRes, fefoRes, batchesRes, logsRes, restockRes]
         .filter((res) => res.status === 'rejected')
@@ -146,14 +148,9 @@ export default function InventoryScreen({ username, onLogout }) {
       if (restockRes.status === 'fulfilled') {
         setRestockRequests(restockRes.value.data || []);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedSearch, fefoDays, includeExpired, logActionFilter, messageApi]);
-
-  useEffect(() => {
-    fetchAllData();
-  }, [fetchAllData]);
+    },
+    [debouncedSearch, fefoDays, includeExpired, logActionFilter]
+  );
 
   const openImportModal = (presetProductId = undefined) => {
     importForm.resetFields();

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
   Row,
   Col,
@@ -15,6 +15,7 @@ import {
   message,
 } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
+import { useApiData } from '@/lib/useAsync';
 
 const getTodayVN = () => {
   const vnTime = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -23,8 +24,6 @@ const getTodayVN = () => {
 
 export default function ReportsTab() {
   const [selectedDate, setSelectedDate] = useState(getTodayVN);
-  const [report, setReport] = useState(null);
-  const [loading, setLoading] = useState(false);
   const [detailData, setDetailData] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -32,21 +31,16 @@ export default function ReportsTab() {
   const [cancelForm] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
-  const fetchDailyReport = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await apiRequest('/orders/daily', { query: { date: selectedDate } });
-      setReport(result.data);
-    } catch (error) {
-      notifyApiError(messageApi, error, 'Không thể tải báo cáo ngày');
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedDate, messageApi]);
-
-  useEffect(() => {
-    fetchDailyReport();
-  }, [fetchDailyReport]);
+  const {
+    data: report,
+    loading,
+    reload: fetchDailyReport,
+  } = useApiData('/orders/daily', {
+    query: { date: selectedDate },
+    messageApi,
+    errorMessage: 'Không thể tải báo cáo ngày',
+    initialData: null,
+  });
 
   const handleViewOrder = async (orderId) => {
     setDetailLoading(true);

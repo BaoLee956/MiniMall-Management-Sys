@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
   Table,
   Button,
@@ -13,10 +13,9 @@ import {
   message,
 } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
+import { useApiData } from '@/lib/useAsync';
 
 export default function UsersTab() {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [resetUser, setResetUser] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -24,21 +23,15 @@ export default function UsersTab() {
   const [resetForm] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await apiRequest('/users');
-      setUsers(result.data);
-    } catch (error) {
-      notifyApiError(messageApi, error, 'Không thể lấy danh sách nhân viên');
-    } finally {
-      setLoading(false);
-    }
-  }, [messageApi]);
-
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+  const {
+    data: users,
+    loading,
+    reload: fetchUsers,
+  } = useApiData('/users', {
+    messageApi,
+    errorMessage: 'Không thể lấy danh sách nhân viên',
+    initialData: [],
+  });
 
   const handleCreateUser = async (values) => {
     setSubmitting(true);

@@ -1,21 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
-import {
-  Row,
-  Col,
-  Card,
-  Statistic,
-  Table,
-  Button,
-  Modal,
-  Form,
-  Input,
-  Tag,
-  message,
-} from 'antd';
+import { useState } from 'react';
+import { Row, Col, Card, Table, Button, Tag, message, theme } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
 import { useApiData } from '@/lib/useAsync';
+import { MoneyText, StatCard, formatVnd } from '@/components/ui';
+import OrderDetailModal from '@/features/admin/components/OrderDetailModal';
 
 const getTodayVN = () => {
   const vnTime = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -26,10 +16,8 @@ export default function ReportsTab() {
   const [selectedDate, setSelectedDate] = useState(getTodayVN);
   const [detailData, setDetailData] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
-  const [cancelForm] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
+  const { token } = theme.useToken();
 
   const {
     data: report,
@@ -54,26 +42,6 @@ export default function ReportsTab() {
     }
   };
 
-  const handleCancelOrder = async (values) => {
-    if (!detailData?.order?._id) return;
-    setCancelling(true);
-    try {
-      const result = await apiRequest(`/orders/${detailData.order._id}/cancel`, {
-        method: 'POST',
-        body: { cancelReason: values.cancelReason.trim() },
-      });
-      messageApi.success(result.message || 'Hủy hóa đơn thành công');
-      setCancelOpen(false);
-      setDetailData(null);
-      cancelForm.resetFields();
-      fetchDailyReport();
-    } catch (error) {
-      notifyApiError(messageApi, error, 'Không thể hủy hóa đơn');
-    } finally {
-      setCancelling(false);
-    }
-  };
-
   const paymentColumns = [
     {
       title: 'Phương thức',
@@ -87,7 +55,7 @@ export default function ReportsTab() {
       dataIndex: 'amount',
       key: 'amount',
       align: 'right',
-      render: (v) => `${Number(v || 0).toLocaleString('vi-VN')} đ`,
+      render: formatVnd,
     },
   ];
 
@@ -99,7 +67,7 @@ export default function ReportsTab() {
       dataIndex: 'revenue',
       key: 'revenue',
       align: 'right',
-      render: (v) => `${Number(v || 0).toLocaleString('vi-VN')} đ`,
+      render: formatVnd,
     },
   ];
 
@@ -133,7 +101,7 @@ export default function ReportsTab() {
       dataIndex: 'totalAmount',
       key: 'totalAmount',
       align: 'right',
-      render: (v) => <strong>{Number(v || 0).toLocaleString('vi-VN')} đ</strong>,
+      render: (v) => <MoneyText value={v} strong />,
     },
     {
       title: 'Thao tác',
@@ -143,30 +111,6 @@ export default function ReportsTab() {
           Xem chi tiết
         </Button>
       ),
-    },
-  ];
-
-  const detailColumns = [
-    {
-      title: 'Sản phẩm',
-      dataIndex: 'productId',
-      key: 'productId',
-      render: (p) => p?.name || 'Sản phẩm',
-    },
-    { title: 'SL', dataIndex: 'quantity', key: 'quantity', align: 'right' },
-    {
-      title: 'Đơn giá',
-      dataIndex: 'unitPrice',
-      key: 'unitPrice',
-      align: 'right',
-      render: (v) => `${Number(v || 0).toLocaleString('vi-VN')} đ`,
-    },
-    {
-      title: 'Thành tiền',
-      dataIndex: 'subTotal',
-      key: 'subTotal',
-      align: 'right',
-      render: (v) => `${Number(v || 0).toLocaleString('vi-VN')} đ`,
     },
   ];
 
@@ -183,7 +127,7 @@ export default function ReportsTab() {
           }}
           style={{
             padding: '6px 10px',
-            border: '1px solid #d9d9d9',
+            border: `1px solid ${token.colorBorder}`,
             borderRadius: 6,
             fontSize: 14,
           }}
@@ -195,35 +139,19 @@ export default function ReportsTab() {
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={12} md={6}>
-          <Card>
-            <Statistic
-              title="Doanh thu (COMPLETED)"
-              value={report?.totalRevenue || 0}
-              suffix="đ"
-            />
-          </Card>
+          <StatCard title="Doanh thu (COMPLETED)" value={report?.totalRevenue} money />
         </Col>
         <Col xs={24} sm={12} md={6}>
-          <Card>
-            <Statistic
-              title="Lợi nhuận gộp"
-              value={report?.grossProfit || 0}
-              suffix="đ"
-            />
-          </Card>
+          <StatCard title="Lợi nhuận gộp" value={report?.grossProfit} money />
         </Col>
         <Col xs={24} sm={12} md={6}>
-          <Card>
-            <Statistic title="Số đơn hoàn thành" value={report?.totalOrders || 0} />
-          </Card>
+          <StatCard title="Số đơn hoàn thành" value={report?.totalOrders} />
         </Col>
         <Col xs={24} sm={12} md={6}>
-          <Card>
-            <Statistic
-              title={`Đơn đã hủy (${Number(report?.cancelled?.amount || 0).toLocaleString('vi-VN')} đ)`}
-              value={report?.cancelled?.count || 0}
-            />
-          </Card>
+          <StatCard
+            title={`Đơn đã hủy (${formatVnd(report?.cancelled?.amount)})`}
+            value={report?.cancelled?.count}
+          />
         </Col>
       </Row>
 
@@ -268,110 +196,16 @@ export default function ReportsTab() {
         />
       </Card>
 
-      <Modal
-        title="Chi tiết hóa đơn"
-        open={Boolean(detailData) || detailLoading}
-        onCancel={() => setDetailData(null)}
-        footer={
-          detailData?.order?.status === 'COMPLETED'
-            ? [
-                <Button key="close" onClick={() => setDetailData(null)}>
-                  Đóng
-                </Button>,
-                <Button
-                  key="cancel"
-                  danger
-                  type="primary"
-                  onClick={() => setCancelOpen(true)}
-                >
-                  Hủy hóa đơn
-                </Button>,
-              ]
-            : [
-                <Button key="close" onClick={() => setDetailData(null)}>
-                  Đóng
-                </Button>,
-              ]
-        }
-        width={650}
-        style={{ maxWidth: 'calc(100vw - 24px)' }}
-        destroyOnHidden
-      >
-        {detailData && (
-          <div>
-            <p style={{ marginBottom: 6 }}>
-              <strong>Số hóa đơn:</strong> {detailData.order.orderNo || detailData.order._id}
-            </p>
-            <p style={{ marginBottom: 6 }}>
-              <strong>Thu ngân:</strong> {detailData.order.cashierId?.username || '-'} —{' '}
-              <strong>Trạng thái:</strong>{' '}
-              <Tag color={detailData.order.status === 'COMPLETED' ? 'green' : 'red'}>
-                {detailData.order.status}
-              </Tag>
-            </p>
-            <p style={{ marginBottom: 6 }}>
-              <strong>Phương thức:</strong> {detailData.order.paymentMethod}
-              {detailData.order.paymentRef ? ` (Mã tham chiếu: ${detailData.order.paymentRef})` : ''}
-            </p>
-            {detailData.order.amountReceived !== null &&
-              detailData.order.amountReceived !== undefined && (
-                <p style={{ marginBottom: 6 }}>
-                  <strong>Khách đưa:</strong>{' '}
-                  {Number(detailData.order.amountReceived).toLocaleString('vi-VN')} đ —{' '}
-                  <strong>Tiền thối:</strong>{' '}
-                  {Number(detailData.order.changeAmount || 0).toLocaleString('vi-VN')} đ
-                </p>
-              )}
-            <Table
-              rowKey="_id"
-              columns={detailColumns}
-              dataSource={detailData.details || []}
-              scroll={{ x: 'max-content' }}
-              pagination={false}
-              size="small"
-              bordered
-              style={{ marginTop: 12 }}
-            />
-            <div style={{ textAlign: 'right', marginTop: 12, fontSize: 16, fontWeight: 'bold' }}>
-              Tổng tiền: {Number(detailData.order.totalAmount || 0).toLocaleString('vi-VN')} đ
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      <Modal
-        title="Hủy hóa đơn & Hoàn kho"
-        open={cancelOpen}
-        onCancel={() => {
-          setCancelOpen(false);
-          cancelForm.resetFields();
+      <OrderDetailModal
+        detailData={detailData}
+        loading={detailLoading}
+        messageApi={messageApi}
+        onClose={() => setDetailData(null)}
+        onCancelled={() => {
+          setDetailData(null);
+          fetchDailyReport();
         }}
-        footer={null}
-        destroyOnHidden
-      >
-        <Form form={cancelForm} layout="vertical" onFinish={handleCancelOrder} style={{ marginTop: 12 }}>
-          <Form.Item
-            name="cancelReason"
-            label="Lý do hủy hóa đơn"
-            rules={[{ required: true, message: 'Vui lòng nhập lý do hủy hóa đơn!' }]}
-          >
-            <Input.TextArea rows={3} placeholder="Nhập lý do hủy đơn (bắt buộc)" />
-          </Form.Item>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-            <Button
-              onClick={() => {
-                setCancelOpen(false);
-                cancelForm.resetFields();
-              }}
-            >
-              Đóng
-            </Button>
-            <Button type="primary" danger htmlType="submit" loading={cancelling}>
-              Xác nhận hủy đơn
-            </Button>
-          </div>
-        </Form>
-      </Modal>
+      />
     </div>
   );
 }

@@ -1,9 +1,11 @@
 'use client';
 
-import { Button } from 'antd';
+import { Button, theme } from 'antd';
+import { EmptyState, MoneyText } from '@/components/ui';
 
 // Cột phải, phần trên: tiêu đề giỏ, "Xóa hết" và danh sách món.
 export default function CartPanel({ cart, onUpdateQuantity, onRemoveItem, onClear, isStacked }) {
+  const { token } = theme.useToken();
   return (
     <>
       <div
@@ -13,7 +15,7 @@ export default function CartPanel({ cart, onUpdateQuantity, onRemoveItem, onClea
           alignItems: 'center',
           marginBottom: 10,
           paddingBottom: 8,
-          borderBottom: '1px solid #f0f0f0',
+          borderBottom: `1px solid ${token.colorBorderSecondary}`,
         }}
       >
         <h3 style={{ margin: 0, fontSize: 17 }}>Giỏ hàng thanh toán ({cart.length} món)</h3>
@@ -31,9 +33,10 @@ export default function CartPanel({ cart, onUpdateQuantity, onRemoveItem, onClea
 
       <div style={{ flex: isStacked ? 'none' : 1, overflowY: isStacked ? 'visible' : 'auto', paddingRight: 4, maxHeight: isStacked ? 320 : 'none' }}>
         {cart.length === 0 ? (
-          <div style={{ color: '#999', textAlign: 'center', marginTop: 40 }}>
-            Quét mã vạch hoặc chọn sản phẩm bên trái để thêm vào giỏ.
-          </div>
+          <EmptyState
+            description="Quét mã vạch hoặc chọn sản phẩm bên trái để thêm vào giỏ."
+            style={{ marginTop: 32 }}
+          />
         ) : (
           cart.map((item) => (
             <div
@@ -43,7 +46,7 @@ export default function CartPanel({ cart, onUpdateQuantity, onRemoveItem, onClea
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 marginBottom: '10px',
-                borderBottom: '1px dashed #e8e8e8',
+                borderBottom: `1px dashed ${token.colorBorderSecondary}`,
                 paddingBottom: '8px',
                 gap: 8,
               }}
@@ -52,9 +55,7 @@ export default function CartPanel({ cart, onUpdateQuantity, onRemoveItem, onClea
                 <div style={{ fontWeight: 600, fontSize: 14, wordBreak: 'break-word' }}>
                   {item.name}
                 </div>
-                <div style={{ fontSize: 12, color: '#888' }}>
-                  {item.retailPrice.toLocaleString('vi-VN')} đ
-                </div>
+                <MoneyText value={item.retailPrice} tone="muted" style={{ display: 'block', fontSize: 12 }} />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Button size="small" onClick={() => onUpdateQuantity(item._id, -1)}>
@@ -67,9 +68,11 @@ export default function CartPanel({ cart, onUpdateQuantity, onRemoveItem, onClea
                   +
                 </Button>
               </div>
-              <div style={{ fontWeight: 'bold', minWidth: 82, textAlign: 'right' }}>
-                {(item.retailPrice * item.quantity).toLocaleString('vi-VN')} đ
-              </div>
+              <MoneyText
+                value={item.retailPrice * item.quantity}
+                strong
+                style={{ minWidth: 82, textAlign: 'right' }}
+              />
               <Button
                 size="small"
                 type="text"

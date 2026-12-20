@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Modal, Table, Tag } from 'antd';
+import { Button, Modal, Table } from 'antd';
+import { StatusTag, restockStatusTone } from '@/components/ui';
 
 // Theo dõi các đề xuất nhập hàng đã gửi và phản hồi từ Kiểm kho.
 export default function RestockHistoryModal({ open, onClose, onRefresh, restockRequests, isMobile }) {
@@ -47,11 +48,11 @@ export default function RestockHistoryModal({ open, onClose, onRefresh, restockR
             title: 'Trạng thái',
             dataIndex: 'status',
             key: 'status',
-            render: (status) => {
-              if (status === 'PENDING') return <Tag color="gold">Chờ Kiểm kho</Tag>;
-              if (status === 'FULFILLED') return <Tag color="green">Đã nhập bổ sung</Tag>;
-              return <Tag color="red">Từ chối</Tag>;
-            },
+            render: (status) => (
+              <StatusTag tone={restockStatusTone(status)}>
+                {status === 'PENDING' ? 'Chờ Kiểm kho' : status === 'FULFILLED' ? 'Đã nhập bổ sung' : 'Từ chối'}
+              </StatusTag>
+            ),
           },
           {
             title: 'Phản hồi từ Kiểm kho',

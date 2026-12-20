@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Select, Switch, Alert, Button } from 'antd';
+import { Modal, Select, Switch, Alert, Button, theme } from 'antd';
+import { colors } from '@/theme/theme';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 
@@ -23,6 +24,7 @@ const playBeep = () => {
 };
 
 export default function CameraScannerModal({ open, onClose, onDetected }) {
+  const { token } = theme.useToken();
   const videoRef = useRef(null);
   const controlsRef = useRef(null);
   const lastScanRef = useRef({ code: '', time: 0 });
@@ -154,7 +156,7 @@ export default function CameraScannerModal({ open, onClose, onDetected }) {
       width={480}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {errorMsg && <Alert type="error" showIcon message={errorMsg} />}
+        {errorMsg && <Alert type="error" showIcon title={errorMsg} />}
 
         <div
           style={{
@@ -205,7 +207,7 @@ export default function CameraScannerModal({ open, onClose, onDetected }) {
             style={{
               position: 'absolute',
               inset: '20% 12%',
-              border: '2px solid #52c41a',
+              border: `2px solid ${colors.success}`,
               borderRadius: 8,
               pointerEvents: 'none',
               boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.28)',
@@ -213,7 +215,7 @@ export default function CameraScannerModal({ open, onClose, onDetected }) {
           />
         </div>
 
-        <div style={{ fontSize: 12, color: '#666', textAlign: 'center' }}>
+        <div style={{ fontSize: 12, color: token.colorTextSecondary, textAlign: 'center' }}>
           Đưa mã vạch EAN-13 / Code128 vào khung xanh.
           {lastScanned ? ` Mã vừa quét: ${lastScanned}` : ''}
         </div>

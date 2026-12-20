@@ -1,7 +1,7 @@
 export const ACTION_LABELS = {
-  IMPORT: { label: 'Nhập kho', color: 'green' },
-  ADJUST: { label: 'Kiểm kê', color: 'blue' },
-  DISPOSE: { label: 'Xuất hủy', color: 'red' },
+  IMPORT: { label: 'Nhập kho', tone: 'success' },
+  ADJUST: { label: 'Kiểm kê', tone: 'info' },
+  DISPOSE: { label: 'Xuất hủy', tone: 'error' },
 };
 
 export const buildSuggestedBatchCode = () => {
@@ -15,20 +15,21 @@ export const buildSuggestedBatchCode = () => {
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
-// Trạng thái hạn sử dụng của một lô (màn Kiểm kho).
+// Trạng thái hạn sử dụng của một lô (màn Kiểm kho). tone dùng cho StatusTag;
+// highlight: tô nền cả dòng (đã hết hạn / sắp hết hạn).
 export const getExpiryStatus = (expDate) => {
   if (!expDate) {
-    return { label: 'Không có HSD', color: 'default', bg: '' };
+    return { label: 'Không có HSD', tone: 'default', highlight: false };
   }
   const now = Date.now();
   const expTime = new Date(expDate).getTime();
   if (expTime <= now) {
-    return { label: 'Đã hết hạn', color: 'red', bg: '#fff1f0' };
+    return { label: 'Đã hết hạn', tone: 'error', highlight: true };
   }
   if (expTime <= now + SEVEN_DAYS_MS) {
-    return { label: 'Sắp hết hạn (<= 7 ngày)', color: 'orange', bg: '#fffbe6' };
+    return { label: 'Sắp hết hạn (<= 7 ngày)', tone: 'warning', highlight: true };
   }
-  return { label: 'Còn hạn sử dụng', color: 'green', bg: '' };
+  return { label: 'Còn hạn sử dụng', tone: 'success', highlight: false };
 };
 
 // Bản của màn giám sát Admin: nhãn cuối theo số ngày cảnh báo FEFO, không xét lô thiếu HSD
@@ -37,18 +38,20 @@ export const getFefoWindowStatus = (expDate, fefoDays) => {
   const now = Date.now();
   const expTime = new Date(expDate).getTime();
   if (expTime <= now) {
-    return { label: 'Đã hết hạn', color: 'red', bg: '#fff1f0' };
+    return { label: 'Đã hết hạn', tone: 'error', highlight: true };
   }
   if (expTime <= now + SEVEN_DAYS_MS) {
-    return { label: 'Sắp hết hạn (<= 7 ngày)', color: 'orange', bg: '#fffbe6' };
+    return { label: 'Sắp hết hạn (<= 7 ngày)', tone: 'warning', highlight: true };
   }
-  return { label: `Hết hạn trong ${fefoDays} ngày`, color: 'blue', bg: '' };
+  return { label: `Hết hạn trong ${fefoDays} ngày`, tone: 'info', highlight: false };
 };
 
 export const formatProduct = (p) => (p ? `${p.name} (${p.barcode})` : '-');
 
-export const formatMoney = (v) => `${Number(v || 0).toLocaleString('vi-VN')} đ`;
-
 export const formatDateTime = (v) => (v ? new Date(v).toLocaleString('vi-VN') : '-');
 
-export const expiryRowProps = (status) => (status.bg ? { style: { backgroundColor: status.bg } } : {});
+// Màu nền dòng theo trạng thái HSD; token lấy từ theme.useToken() của component gọi.
+export const expiryRowProps = (status, token) =>
+  status.highlight
+    ? { style: { backgroundColor: status.tone === 'error' ? token.colorErrorBg : token.colorWarningBg } }
+    : {};

@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Card, Input, Button, Tag, Alert, Spin, Typography } from 'antd';
 import { apiRequest } from '@/lib/api';
 import { useAsync } from '@/lib/useAsync';
+import { formatVnd } from '@/components/ui';
 
 // Trang mở từ điện thoại khách: không đăng nhập (auth: false).
 const sandboxRequest = (ref, action = '', options = {}) =>
@@ -183,7 +184,7 @@ function MomoSandboxContent() {
           <Alert
             type={feedback.type}
             showIcon
-            message={feedback.text}
+            title={feedback.text}
             style={{ marginBottom: 16 }}
           />
         )}
@@ -214,7 +215,7 @@ function MomoSandboxContent() {
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                 <Text type="secondary">Số tiền thanh toán:</Text>
                 <Text strong style={{ fontSize: 18, color: primaryColor }}>
-                  {Number(session.amount || 0).toLocaleString('vi-VN')} đ
+                  {formatVnd(session.amount)}
                 </Text>
               </div>
               {session.status === 'PENDING' && (
@@ -257,8 +258,8 @@ function MomoSandboxContent() {
                   style={{ background: primaryColor, borderColor: primaryColor, fontWeight: 700 }}
                 >
                   {isBanking
-                    ? `Xác nhận chuyển khoản ${Number(session.amount || 0).toLocaleString('vi-VN')} đ`
-                    : `Xác nhận thanh toán ${Number(session.amount || 0).toLocaleString('vi-VN')} đ`}
+                    ? `Xác nhận chuyển khoản ${formatVnd(session.amount)}`
+                    : `Xác nhận thanh toán ${formatVnd(session.amount)}`}
                 </Button>
 
                 <div style={{ display: 'flex', gap: 8 }}>

@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Input, Select, Table, Tag } from 'antd';
+import { Button, Input, Select, Table, Tag, theme } from 'antd';
+import { MoneyText, StatusTag } from '@/components/ui';
 
 // Cột trái: tìm kiếm, lọc danh mục, quét mã và bảng sản phẩm.
 export default function ProductPanel({
@@ -18,6 +19,7 @@ export default function ProductPanel({
   isStacked,
   isMobile,
 }) {
+  const { token } = theme.useToken();
   const productColumns = [
     {
       title: 'Mã vạch',
@@ -46,11 +48,7 @@ export default function ProductPanel({
       key: 'retailPrice',
       width: 115,
       align: 'right',
-      render: (price) => (
-        <strong style={{ color: '#cf1322' }}>
-          {Number(price || 0).toLocaleString('vi-VN')} đ
-        </strong>
-      ),
+      render: (price) => <MoneyText value={price} strong tone="error" />,
     },
     {
       title: 'Tồn kho',
@@ -61,9 +59,9 @@ export default function ProductPanel({
       render: (stockVal) => {
         const stock = Number(stockVal ?? 0);
         return stock <= 0 ? (
-          <Tag color="red">Hết hàng</Tag>
+          <StatusTag tone="error">Hết hàng</StatusTag>
         ) : (
-          <Tag color="green">Tồn: {stock}</Tag>
+          <StatusTag tone="success">Tồn: {stock}</StatusTag>
         );
       },
     },
@@ -82,9 +80,9 @@ export default function ProductPanel({
           <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}>
             {isLowOrOut &&
               (alreadyPending ? (
-                <Tag color="gold" style={{ margin: 0 }}>
+                <StatusTag tone="pending" style={{ margin: 0 }}>
                   Đã báo kho
-                </Tag>
+                </StatusTag>
               ) : (
                 <Button
                   size="small"
@@ -116,10 +114,10 @@ export default function ProductPanel({
   return (
     <div
       style={{
-        background: '#fff',
+        background: token.colorBgContainer,
         padding: isMobile ? '10px' : '12px 14px',
         borderRadius: 8,
-        border: '1px solid #f0f0f0',
+        border: `1px solid ${token.colorBorderSecondary}`,
         display: 'flex',
         flexDirection: 'column',
         flex: isStacked ? 'none' : 1,
@@ -148,12 +146,11 @@ export default function ProductPanel({
           ))}
         </Select>
         <Button
+          color="cyan"
+          variant="solid"
           onClick={onOpenCamera}
           title="Mở camera quét mã vạch (F2)"
           style={{
-            background: '#13c2c2',
-            color: '#fff',
-            borderColor: '#13c2c2',
             fontWeight: 600,
             paddingInline: 18,
             flexShrink: 0,

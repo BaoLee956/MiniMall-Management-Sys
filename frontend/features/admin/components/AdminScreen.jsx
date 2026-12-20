@@ -1,36 +1,20 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter, useSelectedLayoutSegment } from 'next/navigation';
-import {
-  Layout,
-  Menu,
-  Drawer,
-  Grid,
-  Table,
-  Button,
-  Modal,
-  Form,
-  Input,
-  InputNumber,
-  Select,
-  Tag,
-  Space,
-  message,
-  Typography,
-} from 'antd';
-import { apiRequest, notifyApiError } from '@/lib/api';
-import { useApiData, useAsync } from '@/lib/useAsync';
+import { Layout, Menu, Drawer, Grid, message, theme } from 'antd';
+import { useApiData } from '@/lib/useAsync';
+import { PageHeader } from '@/components/ui';
+import AccountActions from '@/features/auth/components/AccountActions';
+import ProductsTab from '@/features/admin/components/ProductsTab';
 import UsersTab from '@/features/admin/components/UsersTab';
 import ReportsTab from '@/features/admin/components/ReportsTab';
 import InventoryTab from '@/features/admin/components/InventoryTab';
 import CategoriesTab from '@/features/admin/components/CategoriesTab';
 import ChangePasswordModal from '@/features/auth/components/ChangePasswordModal';
-import BarcodeLabelModal from '@/features/admin/components/BarcodeLabelModal';
 import { colors } from '@/theme/theme';
 
-const { Sider, Header, Content } = Layout;
-const { Title } = Typography;
+const { Sider, Content } = Layout;
 
 const SECTION_TITLES = {
   products: 'Quản lý Hàng hóa',
@@ -49,237 +33,15 @@ export default function AdminScreen({ username, onLogout }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const screens = Grid.useBreakpoint();
   const isMobile = screens.md === false;
-  const [searchText, setSearchText] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingProduct, setEditingProduct] = useState(null);
-  const [barcodeProduct, setBarcodeProduct] = useState(null);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchText);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchText]);
-
-  const {
-    data: products,
-    loading,
-    reload: fetchProducts,
-  } = useAsync(
-    async (signal) => {
-      const search = debouncedSearch.trim();
-      try {
-        const result = await apiRequest('/products', {
-          query: { includeInactive: 'true', includeStock: 'true', search, categoryId: selectedCategory },
-          signal,
-        });
-        return result.data;
-      } catch (error) {
-        notifyApiError(messageApi, error, 'Không thể lấy danh sách sản phẩm');
-        throw error;
-      }
-    },
-    [debouncedSearch, selectedCategory],
-    { initialData: [] }
-  );
+  const { token } = theme.useToken();
 
   const { data: categories, reload: fetchCategories } = useApiData('/categories', {
     messageApi,
     errorMessage: 'Không thể lấy danh sách danh mục',
     initialData: [],
   });
-
-  const handleOpenModal = () => {
-    setEditingProduct(null);
-    form.resetFields();
-    form.setFieldsValue({ minStock: 10 });
-    setIsModalOpen(true);
-  };
-
-  const handleOpenEditModal = (product) => {
-    setEditingProduct(product);
-    form.setFieldsValue({
-      name: product.name,
-      barcode: product.barcode,
-      categoryId: product.categoryId?._id || product.categoryId,
-      retailPrice: product.retailPrice,
-      minStock: typeof product.minStock === 'number' ? product.minStock : 10,
-      imageUrl: product.imageUrl || '',
-    });
-    setIsModalOpen(true);
-  };
-
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-    setEditingProduct(null);
-    form.resetFields();
-  };
-
-  const handleToggleProductActive = async (product) => {
-    try {
-      await apiRequest(`/products/${product._id}`, {
-        method: 'PUT',
-        body: { isActive: !product.isActive },
-      });
-      messageApi.success(!product.isActive ? 'Đã hiện sản phẩm trở lại!' : 'Đã ẩn sản phẩm!');
-      fetchProducts();
-    } catch (error) {
-      notifyApiError(messageApi, error, 'Cập nhật trạng thái sản phẩm thất bại!');
-    }
-  };
-
-  const handleFinish = async (values) => {
-    setSubmitting(true);
-    try {
-      const isEdit = Boolean(editingProduct);
-      const trimmedBarcode = values.barcode ? values.barcode.trim() : '';
-
-      const payload = {
-        name: values.name.trim(),
-        retailPrice: Number(values.retailPrice),
-        minStock: values.minStock !== undefined && values.minStock !== null ? Number(values.minStock) : 10,
-        imageUrl: values.imageUrl ? values.imageUrl.trim() : '',
-        categoryId: values.categoryId,
-        ...(isEdit || trimmedBarcode ? { barcode: trimmedBarcode } : {}),
-      };
-
-      const result = await apiRequest(isEdit ? `/products/${editingProduct._id}` : '/products', {
-        method: isEdit ? 'PUT' : 'POST',
-        body: payload,
-      });
-      messageApi.success(
-        isEdit
-          ? 'Cập nhật sản phẩm thành công!'
-          : `Thêm sản phẩm thành công! Mã vạch: ${result.data?.barcode || ''}`
-      );
-      handleCloseModal();
-      fetchProducts();
-    } catch (error) {
-      notifyApiError(messageApi, error, 'Lưu sản phẩm thất bại!');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const columns = [
-    {
-      title: 'Tên sản phẩm',
-      dataIndex: 'name',
-      key: 'name',
-      render: (text, record) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {record.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- ảnh sản phẩm là URL bất kỳ do Admin nhập, next/image không tối ưu được
-            <img
-              src={record.imageUrl}
-              alt={text}
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-              style={{
-                width: 36,
-                height: 36,
-                objectFit: 'cover',
-                borderRadius: 4,
-                border: '1px solid #f0f0f0',
-              }}
-            />
-          ) : (
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 4,
-                background: '#f5f5f5',
-                border: '1px solid #e8e8e8',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 11,
-                fontWeight: 700,
-                color: '#8c8c8c',
-                flexShrink: 0,
-              }}
-            >
-              SP
-            </div>
-          )}
-          <strong>{text}</strong>
-        </div>
-      ),
-    },
-    {
-      title: 'Mã vạch (EAN-13 / Barcode)',
-      dataIndex: 'barcode',
-      key: 'barcode',
-      render: (code) => <code>{code}</code>,
-    },
-    {
-      title: 'Danh mục',
-      dataIndex: 'categoryId',
-      key: 'categoryId',
-      render: (cat) => (cat && cat.name ? cat.name : 'Chưa phân loại'),
-    },
-    {
-      title: 'Giá bán',
-      dataIndex: 'retailPrice',
-      key: 'retailPrice',
-      align: 'right',
-      render: (price) => `${Number(price || 0).toLocaleString('vi-VN')} đ`,
-    },
-    {
-      title: 'Tồn / Định mức',
-      key: 'stockInfo',
-      align: 'center',
-      render: (_, record) => {
-        const stock = Number(record.stock ?? 0);
-        const minStock = Number(record.minStock ?? 10);
-        const color = stock === 0 ? 'red' : stock <= minStock ? 'orange' : 'green';
-        return (
-          <Tag color={color}>
-            {stock} / {minStock}
-          </Tag>
-        );
-      },
-    },
-    {
-      title: 'Trạng thái',
-      dataIndex: 'isActive',
-      key: 'isActive',
-      render: (isActive) => (
-        <Tag color={isActive ? 'green' : 'default'}>
-          {isActive ? 'Đang bán' : 'Đã ẩn'}
-        </Tag>
-      ),
-    },
-    {
-      title: 'Hành động',
-      key: 'actions',
-      render: (_, record) => (
-        <Space size="small" wrap>
-          <Button size="small" onClick={() => setBarcodeProduct(record)}>
-            Tem mã vạch
-          </Button>
-          <Button size="small" onClick={() => handleOpenEditModal(record)}>
-            Sửa
-          </Button>
-          <Button
-            size="small"
-            danger={record.isActive}
-            onClick={() => handleToggleProductActive(record)}
-          >
-            {record.isActive ? 'Ẩn' : 'Hiện'}
-          </Button>
-        </Space>
-      ),
-    },
-  ];
 
   const menuItems = [
     { key: 'products', label: 'Hàng hóa' },
@@ -309,55 +71,7 @@ export default function AdminScreen({ username, onLogout }) {
     if (activeMenu === 'reports') {
       return <ReportsTab />;
     }
-    return (
-      <>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 16,
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', gap: 10, flex: 1, minWidth: 280, flexWrap: 'wrap' }}>
-            <Input
-              placeholder="Tìm tên sản phẩm (không cần gõ dấu, VD: dau, sua tuoi)..."
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              allowClear
-              style={{ flex: 2, minWidth: 220, maxWidth: 360 }}
-            />
-            <Select
-              value={selectedCategory}
-              onChange={(val) => setSelectedCategory(val)}
-              style={{ minWidth: 180 }}
-            >
-              <Select.Option value="">Tất cả danh mục</Select.Option>
-              {categories.map((cat) => (
-                <Select.Option key={cat._id} value={cat._id}>
-                  {cat.name}
-                </Select.Option>
-              ))}
-            </Select>
-          </div>
-          <Button type="primary" onClick={handleOpenModal}>
-            Thêm Sản phẩm
-          </Button>
-        </div>
-
-        <Table
-          rowKey="_id"
-          columns={columns}
-          dataSource={products}
-          loading={loading}
-          scroll={{ x: 'max-content' }}
-          pagination={{ pageSize: 8 }}
-          bordered
-        />
-      </>
-    );
+    return <ProductsTab categories={categories} />;
   };
 
   return (
@@ -371,7 +85,7 @@ export default function AdminScreen({ username, onLogout }) {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#fff',
+              color: token.colorTextLightSolid,
               fontWeight: 700,
               fontSize: collapsed ? 14 : 17,
               borderBottom: '1px solid rgba(255,255,255,0.1)',
@@ -393,7 +107,7 @@ export default function AdminScreen({ username, onLogout }) {
         placement="left"
         open={isMobile && mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
-        width={230}
+        size={230}
         closable={false}
         styles={{ body: { padding: 0, background: colors.primaryDark } }}
       >
@@ -403,7 +117,7 @@ export default function AdminScreen({ username, onLogout }) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#fff',
+            color: token.colorTextLightSolid,
             fontWeight: 700,
             fontSize: 17,
             borderBottom: '1px solid rgba(255,255,255,0.1)',
@@ -424,53 +138,24 @@ export default function AdminScreen({ username, onLogout }) {
       </Drawer>
 
       <Layout style={{ minWidth: 0 }}>
-        <Header
-          style={{
-            background: '#fff',
-            padding: isMobile ? '10px 14px' : '8px 24px',
-            height: 'auto',
-            minHeight: 56,
-            lineHeight: 'normal',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 8,
-            borderBottom: '1px solid #f0f0f0',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {isMobile && (
-              <Button size="small" onClick={() => setMobileMenuOpen(true)}>
-                Menu
-              </Button>
-            )}
-            <Title level={isMobile ? 5 : 4} style={{ margin: 0 }}>
-              {SECTION_TITLES[activeMenu]}
-            </Title>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            {username && !isMobile && (
-              <span style={{ fontSize: 13, color: '#595959' }}>
-                Xin chào, <strong>{username}</strong>
-              </span>
-            )}
-            <Button size="small" onClick={() => setChangePasswordOpen(true)}>
-              Đổi mật khẩu
-            </Button>
-            {onLogout && (
-              <Button size="small" danger type="primary" onClick={onLogout}>
-                Đăng xuất
-              </Button>
-            )}
-          </div>
-        </Header>
+        <PageHeader
+          title={SECTION_TITLES[activeMenu]}
+          onMenuClick={() => setMobileMenuOpen(true)}
+          extra={
+            <AccountActions
+              greeting="Xin chào,"
+              username={username}
+              onChangePassword={() => setChangePasswordOpen(true)}
+              onLogout={onLogout}
+            />
+          }
+        />
 
         <Content
           style={{
             margin: isMobile ? 8 : 16,
             padding: isMobile ? 12 : 20,
-            background: '#fff',
+            background: token.colorBgContainer,
             borderRadius: 8,
             minWidth: 0,
           }}
@@ -483,107 +168,6 @@ export default function AdminScreen({ username, onLogout }) {
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
       />
-
-      <BarcodeLabelModal
-        product={barcodeProduct}
-        onClose={() => setBarcodeProduct(null)}
-      />
-
-      <Modal
-        title={editingProduct ? 'Cập nhật Sản phẩm' : 'Thêm Sản phẩm Mới'}
-        open={isModalOpen}
-        onCancel={handleCloseModal}
-        footer={null}
-        destroyOnHidden
-      >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleFinish}
-          style={{ marginTop: '16px' }}
-        >
-          <Form.Item
-            name="name"
-            label="Tên sản phẩm"
-            rules={[{ required: true, message: 'Vui lòng nhập tên sản phẩm!' }]}
-          >
-            <Input placeholder="Nhập tên sản phẩm" />
-          </Form.Item>
-
-          <Form.Item
-            name="barcode"
-            label={editingProduct ? 'Mã vạch' : 'Mã vạch (để trống để tự sinh EAN-13)'}
-            rules={
-              editingProduct
-                ? [{ required: true, message: 'Vui lòng nhập mã vạch!' }]
-                : []
-            }
-          >
-            <Input placeholder="Để trống nếu muốn hệ thống tự sinh mã EAN-13" />
-          </Form.Item>
-
-          <Form.Item
-            name="categoryId"
-            label="Danh mục"
-            rules={[{ required: true, message: 'Vui lòng chọn danh mục!' }]}
-          >
-            <Select placeholder="Chọn danh mục">
-              {categories.map((category) => (
-                <Select.Option key={category._id} value={category._id}>
-                  {category.name}
-                </Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-
-          <Form.Item
-            name="retailPrice"
-            label="Giá bán"
-            rules={[{ required: true, message: 'Vui lòng nhập giá bán!' }]}
-          >
-            <InputNumber
-              style={{ width: '100%' }}
-              min={0}
-              placeholder="Nhập giá bán (VNĐ)"
-              formatter={(value) =>
-                `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-              }
-              parser={(value) => value.replace(/\$\s?|(,*)/g, '')}
-            />
-          </Form.Item>
-
-          <Form.Item
-            name="minStock"
-            label="Ngưỡng cảnh báo tồn tối thiểu"
-            rules={[{ required: true, message: 'Vui lòng nhập ngưỡng tồn tối thiểu!' }]}
-          >
-            <InputNumber
-              style={{ width: '100%' }}
-              min={0}
-              precision={0}
-              placeholder="Mặc định 10"
-            />
-          </Form.Item>
-
-          <Form.Item name="imageUrl" label="Link hình ảnh">
-            <Input placeholder="Nhập URL hình ảnh (không bắt buộc)" />
-          </Form.Item>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              gap: '10px',
-              marginTop: '24px',
-            }}
-          >
-            <Button onClick={handleCloseModal}>Hủy</Button>
-            <Button type="primary" htmlType="submit" loading={submitting}>
-              Lưu Sản phẩm
-            </Button>
-          </div>
-        </Form>
-      </Modal>
     </Layout>
   );
 }

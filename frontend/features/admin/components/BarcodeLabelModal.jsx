@@ -4,6 +4,8 @@ import React, { useMemo, useRef } from 'react';
 import { Modal, Button } from 'antd';
 import JsBarcode from 'jsbarcode';
 import { useReactToPrint } from 'react-to-print';
+import { MoneyText } from '@/components/ui';
+import { colors } from '@/theme/theme';
 
 const drawToCanvas = (code, format) => {
   const canvas = document.createElement('canvas');
@@ -87,9 +89,11 @@ export default function BarcodeLabelModal({ product, onClose }) {
             >
               {product.name}
             </div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#cf1322', marginBottom: 6 }}>
-              {Number(product.retailPrice || 0).toLocaleString('vi-VN')} đ
-            </div>
+            <MoneyText
+              value={product.retailPrice}
+              tone="error"
+              style={{ display: 'block', fontSize: 14, fontWeight: 700, marginBottom: 6 }}
+            />
             {barcodeDataUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- ảnh mã vạch là data URL vẽ từ canvas
               <img
@@ -98,7 +102,7 @@ export default function BarcodeLabelModal({ product, onClose }) {
                 style={{ maxWidth: '100%', height: 'auto', display: 'block', margin: '0 auto' }}
               />
             ) : (
-              <div style={{ color: '#cf1322', fontSize: 12, padding: 12 }}>
+              <div style={{ color: colors.error, fontSize: 12, padding: 12 }}>
                 {renderError || 'Đang tạo mã vạch...'}
               </div>
             )}

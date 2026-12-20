@@ -1,10 +1,12 @@
 'use client';
 
-import { Button, Space, Table, Tag } from 'antd';
-import { expiryRowProps, formatMoney, formatProduct, getExpiryStatus } from '@/features/inventory/utils';
+import { Button, Space, Table, theme } from 'antd';
+import { StatusTag, formatVnd } from '@/components/ui';
+import { expiryRowProps, formatProduct, getExpiryStatus } from '@/features/inventory/utils';
 
 // Lô hàng trong kho. readOnly (Admin): không có cột trạng thái HSD, nút nghiệp vụ và tô màu dòng.
 export default function BatchTable({ batches, loading, readOnly = false, pageSize = 10, onStocktake, onWriteOff }) {
+  const { token } = theme.useToken();
   const columns = [
     { title: 'Sản phẩm', dataIndex: 'productId', key: 'productId', render: formatProduct },
     {
@@ -14,7 +16,7 @@ export default function BatchTable({ batches, loading, readOnly = false, pageSiz
       ...(readOnly ? {} : { render: (v) => <code>{v}</code> }),
     },
     { title: 'SL tồn', dataIndex: 'quantity', key: 'quantity', align: 'right' },
-    { title: 'Giá vốn', dataIndex: 'costPrice', key: 'costPrice', align: 'right', render: formatMoney },
+    { title: 'Giá vốn', dataIndex: 'costPrice', key: 'costPrice', align: 'right', render: formatVnd },
     {
       title: 'Hạn sử dụng',
       dataIndex: 'expirationDate',
@@ -30,7 +32,7 @@ export default function BatchTable({ batches, loading, readOnly = false, pageSiz
         key: 'status',
         render: (_, record) => {
           const status = getExpiryStatus(record.expirationDate);
-          return <Tag color={status.color}>{status.label}</Tag>;
+          return <StatusTag tone={status.tone}>{status.label}</StatusTag>;
         },
       },
       {
@@ -59,7 +61,7 @@ export default function BatchTable({ batches, loading, readOnly = false, pageSiz
       scroll={{ x: 'max-content' }}
       pagination={{ pageSize }}
       bordered
-      {...(readOnly ? {} : { onRow: (record) => expiryRowProps(getExpiryStatus(record.expirationDate)) })}
+      {...(readOnly ? {} : { onRow: (record) => expiryRowProps(getExpiryStatus(record.expirationDate), token) })}
     />
   );
 }

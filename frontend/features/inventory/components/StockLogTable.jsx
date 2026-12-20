@@ -1,6 +1,8 @@
 'use client';
 
-import { Table, Tag } from 'antd';
+import { Table } from 'antd';
+import { StatusTag } from '@/components/ui';
+import { colors } from '@/theme/theme';
 import { ACTION_LABELS, formatDateTime, formatProduct } from '@/features/inventory/utils';
 
 // Thẻ kho (lịch sử biến động). readOnly (Admin) là bản rút gọn: không có cột "Trước", nhãn cột riêng.
@@ -19,8 +21,8 @@ export default function StockLogTable({ logs, loading, readOnly = false, pageSiz
       dataIndex: 'action',
       key: 'action',
       render: (action) => {
-        const cfg = ACTION_LABELS[action] || { label: action, color: 'default' };
-        return <Tag color={cfg.color}>{cfg.label}</Tag>;
+        const cfg = ACTION_LABELS[action] || { label: action, tone: 'default' };
+        return <StatusTag tone={cfg.tone}>{cfg.label}</StatusTag>;
       },
     },
     ...(readOnly ? [] : [{ title: 'Trước', dataIndex: 'previousQty', key: 'previousQty', align: 'right' }]),
@@ -30,7 +32,7 @@ export default function StockLogTable({ logs, loading, readOnly = false, pageSiz
       key: 'quantityChange',
       align: 'right',
       render: (v) => (
-        <strong style={{ color: v > 0 ? '#389e0d' : '#cf1322' }}>
+        <strong style={{ color: v > 0 ? colors.success : colors.error }}>
           {v > 0 ? `+${v}` : v}
         </strong>
       ),

@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge, Button, Tag } from 'antd';
+import { Badge, Button, Tag, theme } from 'antd';
 import { colors } from '@/theme/theme';
 
 // Thanh tiêu đề: tên quầy, thu ngân và các nút chức năng.
@@ -13,12 +13,13 @@ export default function PosHeader({
   onOpenRestockHistory,
   onOpenChangePassword,
 }) {
+  const { token } = theme.useToken();
   return (
     <div
       style={{
         minHeight: 54,
         background: colors.primaryDark,
-        color: '#fff',
+        color: token.colorTextLightSolid,
         padding: isMobile ? '8px 12px' : '8px 20px',
         display: 'flex',
         alignItems: 'center',
@@ -34,8 +35,8 @@ export default function PosHeader({
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         {username && !isMobile && (
-          <span style={{ fontSize: 13, color: '#d9d9d9' }}>
-            Thu ngân: <strong style={{ color: '#fff' }}>{username}</strong>
+          <span style={{ fontSize: 13 }}>
+            Thu ngân: <strong>{username}</strong>
           </span>
         )}
         <Button

@@ -1,6 +1,8 @@
 'use client';
 
-import { Button, Space, Table, Tag } from 'antd';
+import { Button, Space, Table } from 'antd';
+import { StatusTag, stockTone } from '@/components/ui';
+import { colors } from '@/theme/theme';
 
 // Định mức tồn tối thiểu theo sản phẩm (chỉ màn Kiểm kho).
 export default function MinStockTable({ products, loading, onSetMinStock, onImport }) {
@@ -11,7 +13,7 @@ export default function MinStockTable({ products, loading, onSetMinStock, onImpo
       render: (_, record) => (
         <div>
           <strong>{record.name}</strong>
-          <div style={{ fontSize: 12, color: '#8c8c8c' }}>{record.barcode}</div>
+          <div style={{ fontSize: 12, color: colors.textMuted }}>{record.barcode}</div>
         </div>
       ),
     },
@@ -41,9 +43,9 @@ export default function MinStockTable({ products, loading, onSetMinStock, onImpo
       render: (_, record) => {
         const stock = Number(record.stock ?? 0);
         const minStock = Number(record.minStock ?? 10);
-        if (stock === 0) return <Tag color="red">Hết hàng</Tag>;
-        if (stock <= minStock) return <Tag color="orange">Dưới định mức</Tag>;
-        return <Tag color="green">Đủ hàng</Tag>;
+        const tone = stockTone(stock, minStock);
+        const label = { error: 'Hết hàng', warning: 'Dưới định mức', success: 'Đủ hàng' }[tone];
+        return <StatusTag tone={tone}>{label}</StatusTag>;
       },
     },
     {

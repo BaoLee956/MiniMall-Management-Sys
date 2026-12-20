@@ -1,6 +1,8 @@
 'use client';
 
-import { Button, Table, Tag } from 'antd';
+import { Button, Table } from 'antd';
+import { StatusTag } from '@/components/ui';
+import { colors } from '@/theme/theme';
 
 // Sản phẩm chạm/dưới định mức. readOnly (Admin) giữ nhãn riêng của màn giám sát và không có nút nhập.
 export default function LowStockTable({ items, loading, readOnly = false, pageSize = 10, onImport }) {
@@ -11,7 +13,7 @@ export default function LowStockTable({ items, loading, readOnly = false, pageSi
       render: (_, record) => (
         <div>
           <strong>{record.name}</strong>
-          <div style={{ fontSize: 12, color: '#8c8c8c' }}>{record.barcode}</div>
+          <div style={{ fontSize: 12, color: colors.textMuted }}>{record.barcode}</div>
         </div>
       ),
     },
@@ -23,7 +25,7 @@ export default function LowStockTable({ items, loading, readOnly = false, pageSi
       align: 'right',
       render: (val) => (
         <strong
-          style={{ color: val === 0 ? '#cf1322' : '#d46b08', ...(readOnly ? {} : { fontSize: 15 }) }}
+          style={{ color: val === 0 ? colors.error : colors.warning, ...(readOnly ? {} : { fontSize: 15 }) }}
         >
           {val}
         </strong>
@@ -43,9 +45,9 @@ export default function LowStockTable({ items, loading, readOnly = false, pageSi
       key: 'severity',
       render: (severity) =>
         severity === 'OUT' ? (
-          <Tag color="red">Hết hàng</Tag>
+          <StatusTag tone="error">Hết hàng</StatusTag>
         ) : (
-          <Tag color="orange">{readOnly ? 'Sắp hết hàng' : 'Chạm ngưỡng'}</Tag>
+          <StatusTag tone="warning">{readOnly ? 'Sắp hết hàng' : 'Chạm ngưỡng'}</StatusTag>
         ),
     },
   ];

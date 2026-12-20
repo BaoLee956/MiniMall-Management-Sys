@@ -6,7 +6,16 @@ Hệ thống quản lý bán hàng và kho cho cửa hàng tiện lợi MiniMall
 - **Backend:** Node.js (ES Modules), Express 4, Mongoose 8 (MongoDB Atlas Replica Set cho Transaction ACID), JWT Authentication & `bcryptjs`.
 - **Frontend:** Next.js 16 (App Router), React 19, Ant Design 6, `react-to-print` (in hóa đơn & tem mã vạch), `@zxing/browser` (quét mã vạch bằng camera), `jsbarcode` & `qrcode`.
 
-Xem tài liệu phân tích Use Cases chi tiết tại: [`docs/USE_CASES.md`](docs/USE_CASES.md)
+## Tài liệu
+
+| Tài liệu | Nội dung |
+|---|---|
+| [`docs/USE_CASES.md`](docs/USE_CASES.md) | Đặc tả 10 use case, sơ đồ use case |
+| [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) | Test case theo từng use case, kết quả lần chạy gần nhất |
+| [`docs/AUDIT.md`](docs/AUDIT.md) | Kết quả rà soát: lỗi đã phát hiện, issue/PR đã sửa, điểm chấp nhận có chủ đích |
+| [`docs/adr/`](docs/adr/README.md) | Các quyết định kiến trúc (cấu trúc module, bộ test, mô hình branch, route theo vai trò, design system) |
+| [`docs/DESIGN_TOKENS.md`](docs/DESIGN_TOKENS.md) | Màu, font, kích thước và component giao diện dùng chung |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Quy trình branch, commit, PR, phát hành |
 
 ---
 
@@ -61,11 +70,13 @@ Xem tài liệu phân tích Use Cases chi tiết tại: [`docs/USE_CASES.md`](do
 │   │   ├── pos/                       # Thu ngân
 │   │   ├── inventory/                 # Kiểm kho
 │   │   └── momo-sandbox/              # Trang thanh toán mô phỏng MoMo/Banking khi quét QR từ điện thoại (công khai)
+│   ├── components/ui/                 # Component dùng chung: PageHeader, StatCard, StatusTag, MoneyText, EmptyState
+│   ├── theme/                         # Design token (theme.js) + AreaTheme (cỡ POS/Kho và Admin)
 │   ├── features/
 │   │   ├── auth/                      # LoginScreen, ChangePasswordModal, RoleGuard, phiên đăng nhập, trang chủ theo vai trò
 │   │   ├── admin/components/          # AdminScreen + các tab Danh mục, Giám sát kho, Nhân viên, Báo cáo; tem mã vạch
-│   │   ├── pos/components/            # Màn Thu ngân (tìm không dấu, quét mã, giỏ hàng, QR/tiền thối, in lại, báo nhập)
-│   │   └── inventory/components/      # Màn Kiểm kho (đề xuất quầy, tồn thấp, nhập/kiểm kê/xuất hủy, thẻ kho)
+│   │   ├── pos/components|hooks/      # Màn Thu ngân (tìm không dấu, quét mã, giỏ hàng, QR/tiền thối, in lại, báo nhập)
+│   │   └── inventory/components|hooks/ # Màn Kiểm kho (đề xuất quầy, tồn thấp, nhập/kiểm kê/xuất hủy, thẻ kho); bảng dùng chung với Admin
 │   ├── lib/
 │   │   ├── api.js                     # apiRequest(): token, lỗi thống nhất, xử lý 401
 │   │   └── useAsync.js                # Hook tải dữ liệu (loading, reload, hủy request cũ)
@@ -73,8 +84,9 @@ Xem tài liệu phân tích Use Cases chi tiết tại: [`docs/USE_CASES.md`](do
 │   ├── .env.example
 │   ├── next.config.mjs
 │   └── package.json
-├── docs/
-│   └── USE_CASES.md                   # Tài liệu đặc tả Use Case & Sơ đồ Mermaid
+├── docs/                              # USE_CASES, TEST_PLAN, AUDIT, DESIGN_TOKENS, adr/
+├── .github/                           # CI (GitHub Actions), mẫu PR và issue
+├── CONTRIBUTING.md
 ├── .gitignore
 └── README.md
 ```
@@ -114,7 +126,18 @@ cd backend
 npm install
 ```
 
-Tạo file `backend/.env` (dựa theo `backend/.env.example`). `MONGODB_URI` và `JWT_SECRET` là **bắt buộc**: thiếu một trong hai (hoặc `JWT_SECRET` vẫn để giá trị mẫu) thì server dừng ngay khi khởi động. Có thể sinh chuỗi `JWT_SECRET` ngẫu nhiên bằng lệnh:
+Tạo file `backend/.env` (dựa theo `backend/.env.example`):
+
+| Biến | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `MONGODB_URI` | Có | Chuỗi kết nối MongoDB Atlas hoặc Replica Set (cần cho transaction) |
+| `JWT_SECRET` | Có | Chuỗi ngẫu nhiên ký token. Thiếu, hoặc vẫn để giá trị mẫu, thì server dừng ngay khi khởi động |
+| `PORT` | Không | Cổng backend, mặc định `5000` |
+| `ADMIN_USERNAME` | Không | Tên tài khoản Admin gốc khi chạy `seed:admin`, mặc định `admin` |
+| `ADMIN_PASSWORD` | Có, khi chạy `seed:admin` | Mật khẩu Admin gốc, tối thiểu 8 ký tự. Không có giá trị mặc định |
+| `DEMO_STAFF_PASSWORD` | Không | Mật khẩu tài khoản demo `cashier` / `inventory` của `seed:staff` (chỉ dùng để demo) |
+
+Sinh chuỗi `JWT_SECRET` ngẫu nhiên:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -127,7 +150,8 @@ PORT=5000
 MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/minipos?retryWrites=true&w=majority
 JWT_SECRET=<chuoi_ngau_nhien_64_ky_tu_hex>
 ADMIN_USERNAME=admin
-ADMIN_PASSWORD=123
+ADMIN_PASSWORD=<mat_khau_admin_toi_thieu_8_ky_tu>
+DEMO_STAFF_PASSWORD=<mat_khau_demo_cho_cashier_va_inventory>
 ```
 
 Khởi tạo tài khoản **Admin** gốc, tài khoản demo **Thu ngân** và **Kiểm kho**, cùng dữ liệu danh mục/sản phẩm/tồn kho mẫu:
@@ -144,12 +168,7 @@ Khởi động máy chủ Backend (mặc định tại `http://127.0.0.1:5000`):
 npm run dev
 ```
 
-*(Tùy chọn)* Chạy bộ kiểm thử tự động (Vitest + Supertest). Không cần Backend đang chạy và không cần Atlas: test tự dựng MongoDB replica set trong bộ nhớ (lần đầu sẽ tải binary MongoDB):
-
-```bash
-cd backend
-npm test
-```
+Chạy bộ kiểm thử tự động: xem mục [Kiểm thử](#kiểm-thử).
 
 ---
 
@@ -188,11 +207,37 @@ npm run build
 
 ---
 
+## Kiểm thử
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) chạy toàn bộ bước dưới đây cho mọi PR; PR chỉ được merge khi xanh.
+
+```bash
+# Backend: Vitest + Supertest. Không cần backend đang chạy, không cần Atlas:
+# test tự dựng MongoDB replica set trong bộ nhớ (lần đầu tự tải binary MongoDB).
+cd backend
+npm test
+
+# Frontend: lint (chặn lỗi react-hooks), test, build
+cd frontend
+npm run lint
+npm test
+npm run build
+```
+
+Danh sách test case theo use case, case nào tự động / thủ công và kết quả lần chạy gần nhất: [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md).
+
+---
+
 ## Tài khoản kiểm thử mặc định
 
 Sau khi chạy `npm run seed:admin` và `npm run seed:staff`:
-- **Admin:** `username: admin` / `password: 123` → Màn hình Quản trị (`AdminScreen`).
-- **Thu ngân (Cashier):** `username: cashier` / `password: 12345678` → Màn hình Bán hàng (`PosScreen`).
-- **Kiểm kho (Inventory):** `username: inventory` / `password: 12345678` → Màn hình Kiểm kho (`InventoryScreen`).
+
+| Tài khoản | Mật khẩu | Vào trang |
+|---|---|---|
+| `admin` (hoặc `ADMIN_USERNAME`) | Giá trị `ADMIN_PASSWORD` đã đặt trong `backend/.env` | `/admin/products`: Quản trị |
+| `cashier` | `DEMO_STAFF_PASSWORD` (nếu không đặt thì dùng mật khẩu demo mặc định trong `scripts/seedStaff.js`) | `/pos`: Bán hàng |
+| `inventory` | Như trên | `/inventory`: Kiểm kho |
+
+> Tài khoản `cashier` / `inventory` và mật khẩu demo **chỉ dùng để demo**. Khi chạy thật, hãy đặt `DEMO_STAFF_PASSWORD` hoặc đổi mật khẩu ngay sau lần đăng nhập đầu.
 
 Admin cũng có thể tạo thêm tài khoản `Thu ngân` hoặc `Kiểm kho` mới trong tab **Nhân viên** của `AdminScreen`.

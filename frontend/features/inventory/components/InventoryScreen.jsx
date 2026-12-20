@@ -27,7 +27,7 @@ import {
 } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
 import { useAsync } from '@/lib/useAsync';
-import ChangePasswordModal from '@/components/ChangePasswordModal';
+import ChangePasswordModal from '@/features/auth/components/ChangePasswordModal';
 
 const { Sider, Header, Content } = Layout;
 const { Title } = Typography;

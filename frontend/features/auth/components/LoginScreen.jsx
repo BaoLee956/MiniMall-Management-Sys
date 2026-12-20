@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Card, Form, Input, Button, Typography, message } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
-import { saveSession } from '@/lib/session';
+import { saveSession } from '@/features/auth/session';
 
 const { Title } = Typography;
 

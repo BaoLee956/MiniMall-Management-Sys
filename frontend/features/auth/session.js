@@ -1,6 +1,8 @@
-// Phiên đăng nhập lưu trong localStorage, đọc qua useSyncExternalStore:
-//   const session = useSyncExternalStore(subscribeSession, getSession, getServerSession);
-// Server luôn thấy "chưa đăng nhập"; client đọc localStorage sau khi hydrate.
+import { useSyncExternalStore } from 'react';
+
+// Phiên đăng nhập lưu trong localStorage, đọc qua useSession().
+// Giá trị: undefined = chưa biết (server render / đang hydrate), null = chưa đăng nhập,
+// { token, role, username } = đã đăng nhập.
 
 const CART_STORAGE_KEY = 'minipos_cart';
 const listeners = new Set();
@@ -22,7 +24,7 @@ export const getSession = () => {
   return cached;
 };
 
-export const getServerSession = () => null;
+export const getServerSession = () => undefined;
 
 export const subscribeSession = (listener) => {
   listeners.add(listener);
@@ -44,3 +46,5 @@ export const clearSession = () => {
   sessionStorage.removeItem(CART_STORAGE_KEY);
   emit();
 };
+
+export const useSession = () => useSyncExternalStore(subscribeSession, getSession, getServerSession);

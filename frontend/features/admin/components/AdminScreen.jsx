@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter, useSelectedLayoutSegment } from 'next/navigation';
 import {
   Layout,
   Menu,
@@ -20,12 +21,12 @@ import {
 } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
 import { useApiData, useAsync } from '@/lib/useAsync';
-import UsersTab from '@/components/UsersTab';
-import ReportsTab from '@/components/ReportsTab';
-import InventoryTab from '@/components/InventoryTab';
-import CategoriesTab from '@/components/CategoriesTab';
-import ChangePasswordModal from '@/components/ChangePasswordModal';
-import BarcodeLabelModal from '@/components/BarcodeLabelModal';
+import UsersTab from '@/features/admin/components/UsersTab';
+import ReportsTab from '@/features/admin/components/ReportsTab';
+import InventoryTab from '@/features/admin/components/InventoryTab';
+import CategoriesTab from '@/features/admin/components/CategoriesTab';
+import ChangePasswordModal from '@/features/auth/components/ChangePasswordModal';
+import BarcodeLabelModal from '@/features/admin/components/BarcodeLabelModal';
 
 const { Sider, Header, Content } = Layout;
 const { Title } = Typography;
@@ -39,7 +40,10 @@ const SECTION_TITLES = {
 };
 
 export default function AdminScreen({ username, onLogout }) {
-  const [activeMenu, setActiveMenu] = useState('products');
+  // Tab đang mở theo URL /admin/<tab>; đổi tab là chuyển route.
+  const router = useRouter();
+  const activeMenu = useSelectedLayoutSegment() || 'products';
+  const setActiveMenu = (key) => router.push(`/admin/${key}`);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const screens = Grid.useBreakpoint();

@@ -53,24 +53,23 @@ Xem tài liệu phân tích Use Cases chi tiết tại: [`docs/USE_CASES.md`](do
 │   ├── package.json
 │   └── vitest.config.js
 ├── frontend/
-│   ├── app/
-│   │   ├── momo-sandbox/page.js       # Trang web thanh toán mô phỏng MoMo/Banking khi quét QR từ điện thoại
-│   │   ├── layout.js
-│   │   └── page.js                    # Điều hướng theo vai trò (Admin / Cashier / Inventory)
-│   ├── components/
-│   │   ├── AdminScreen.jsx            # Giao diện Quản trị (Hàng hóa, Danh mục, Giám sát kho, Nhân viên, Báo cáo)
-│   │   ├── BarcodeLabelModal.jsx      # Tạo & in tem mã vạch EAN-13 cho sản phẩm
-│   │   ├── CameraScannerModal.jsx     # Quét mã vạch bằng camera thiết bị
-│   │   ├── CategoriesTab.jsx          # Quản lý danh mục
-│   │   ├── ChangePasswordModal.jsx    # Đổi mật khẩu dùng chung cho cả 3 actor
-│   │   ├── InventoryScreen.jsx        # Giao diện riêng cho Kiểm kho (Đề xuất quầy, Tồn thấp, Nhập/Kiểm kê/Xuất hủy, Thẻ kho)
-│   │   ├── InventoryTab.jsx           # Giao diện giám sát kho chỉ xem dành cho Admin + KPI phối hợp Quầy-Kho
-│   │   ├── LoginScreen.jsx            # Màn hình đăng nhập
-│   │   ├── PosScreen.jsx              # Màn hình Thu ngân (Tìm không dấu, Quét mã, Giỏ hàng, QR/Tiền thối, Đơn của tôi, In lại, Báo nhập)
-│   │   ├── ReportsTab.jsx             # Báo cáo doanh thu, lãi gộp, top sản phẩm, chi tiết & hủy hóa đơn
-│   │   └── UsersTab.jsx               # Quản lý nhân viên (vai trò cố định khi tạo, không khóa Admin)
+│   ├── app/                           # Route (App Router); mỗi vai trò một route, có guard
+│   │   ├── layout.js · providers.js   # Xử lý hết phiên dùng chung
+│   │   ├── page.js                    # Điều hướng về màn của vai trò (hoặc /login)
+│   │   ├── login/                     # Đăng nhập
+│   │   ├── admin/                     # /admin/{products,categories,inventory,users,reports}
+│   │   ├── pos/                       # Thu ngân
+│   │   ├── inventory/                 # Kiểm kho
+│   │   └── momo-sandbox/              # Trang thanh toán mô phỏng MoMo/Banking khi quét QR từ điện thoại (công khai)
+│   ├── features/
+│   │   ├── auth/                      # LoginScreen, ChangePasswordModal, RoleGuard, phiên đăng nhập, trang chủ theo vai trò
+│   │   ├── admin/components/          # AdminScreen + các tab Danh mục, Giám sát kho, Nhân viên, Báo cáo; tem mã vạch
+│   │   ├── pos/components/            # Màn Thu ngân (tìm không dấu, quét mã, giỏ hàng, QR/tiền thối, in lại, báo nhập)
+│   │   └── inventory/components/      # Màn Kiểm kho (đề xuất quầy, tồn thấp, nhập/kiểm kê/xuất hủy, thẻ kho)
 │   ├── lib/
-│   │   └── api.js                     # Cấu hình API base & Authorization header
+│   │   ├── api.js                     # apiRequest(): token, lỗi thống nhất, xử lý 401
+│   │   └── useAsync.js                # Hook tải dữ liệu (loading, reload, hủy request cũ)
+│   ├── tests/                         # Vitest
 │   ├── .env.example
 │   ├── next.config.mjs
 │   └── package.json

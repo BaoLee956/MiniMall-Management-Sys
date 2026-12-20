@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { getJwtSecret } from '../config/env.js';
 
 const ALLOWED_CREATE_ROLES = ['Cashier', 'Inventory'];
 
@@ -111,7 +112,7 @@ export const login = async (req, res) => {
 
     const token = jwt.sign(
       { id: user._id, role: user.role },
-      process.env.JWT_SECRET || 'secret_key',
+      getJwtSecret(),
       { expiresIn: '1d' }
     );
 

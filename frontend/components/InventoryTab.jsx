@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
   Table,
   Button,
@@ -18,6 +18,7 @@ import {
   message,
 } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
+import { useAsync } from '@/lib/useAsync';
 
 const ACTION_LABELS = {
   IMPORT: { label: 'Nhập kho', color: 'green' },
@@ -39,24 +40,23 @@ export default function InventoryTab({ products, readOnly = false }) {
     avgLeadTimeMinutes: 0,
   });
   const [fefoDays, setFefoDays] = useState(30);
-  const [loading, setLoading] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
 
-  const fetchInventoryData = useCallback(async () => {
-    setLoading(true);
-    try {
+  const { loading, reload: fetchInventoryData } = useAsync(
+    async (signal) => {
       // Mỗi nguồn hiển thị độc lập: một nguồn lỗi thì giữ dữ liệu cũ của nguồn đó, không chặn các nguồn khác.
       const results = await Promise.allSettled([
-        apiRequest('/inventory/fefo', { query: { days: fefoDays } }),
-        apiRequest('/inventory'),
-        apiRequest('/inventory/low-stock'),
-        apiRequest('/inventory/logs', { query: { limit: 30 } }),
-        apiRequest('/restock-requests', { query: { limit: 30 } }),
-        apiRequest('/restock-requests/summary'),
+        apiRequest('/inventory/fefo', { query: { days: fefoDays }, signal }),
+        apiRequest('/inventory', { signal }),
+        apiRequest('/inventory/low-stock', { signal }),
+        apiRequest('/inventory/logs', { query: { limit: 30 }, signal }),
+        apiRequest('/restock-requests', { query: { limit: 30 }, signal }),
+        apiRequest('/restock-requests/summary', { signal }),
       ]);
+      if (signal.aborted) return;
       const errors = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
       if (errors.some((e) => e?.sessionExpired)) return;
 
@@ -73,14 +73,9 @@ export default function InventoryTab({ products, readOnly = false }) {
       // Chỉ báo lỗi khi mất kết nối, như trước đây.
       const networkError = errors.find((e) => e?.status === 0);
       if (networkError) messageApi.error('Lỗi kết nối máy chủ khi tải dữ liệu kho');
-    } finally {
-      setLoading(false);
-    }
-  }, [fefoDays, messageApi]);
-
-  useEffect(() => {
-    fetchInventoryData();
-  }, [fetchInventoryData]);
+    },
+    [fefoDays]
+  );
 
   const handleImport = async (values) => {
     setSubmitting(true);

@@ -31,13 +31,19 @@ export default function CameraScannerModal({ open, onClose, onDetected }) {
   const [autoClose, setAutoClose] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [lastScanned, setLastScanned] = useState('');
+  const [wasOpen, setWasOpen] = useState(open);
 
-  useEffect(() => {
+  // Đóng modal thì xóa thông báo cũ, lần mở sau bắt đầu sạch.
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (!open) {
       setErrorMsg('');
       setLastScanned('');
-      return;
     }
+  }
+
+  useEffect(() => {
+    if (!open) return undefined;
 
     let cancelled = false;
     const loadDevices = async () => {

@@ -19,11 +19,39 @@ import {
   message,
 } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
+import { useApiData, useAsync } from '@/lib/useAsync';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 import CameraScannerModal from '@/components/CameraScannerModal';
 
 const CART_STORAGE_KEY = 'minipos_cart';
 const VIETQR_STORAGE_KEY = 'minipos_vietqr_config';
+
+// Giỏ hàng đang dở được giữ trong sessionStorage để F5 không mất giỏ.
+const readSavedCart = () => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(CART_STORAGE_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    sessionStorage.removeItem(CART_STORAGE_KEY);
+    return [];
+  }
+};
+
+// Cấu hình VietQR: ưu tiên biến môi trường, thiếu thì dùng cấu hình thu ngân đã lưu trên máy.
+const readVietqrConfig = () => {
+  const fromEnv = {
+    bank: process.env.NEXT_PUBLIC_VIETQR_BANK || '',
+    account: process.env.NEXT_PUBLIC_VIETQR_ACCOUNT || '',
+    name: process.env.NEXT_PUBLIC_VIETQR_NAME || '',
+  };
+  if ((fromEnv.bank && fromEnv.account) || typeof window === 'undefined') return fromEnv;
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIETQR_STORAGE_KEY) || 'null');
+    if (saved?.bank && saved?.account) return saved;
+  } catch {}
+  return fromEnv;
+};
 
 const generateIdempotencyKey = () => {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -170,23 +198,22 @@ const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
 ReceiptTemplate.displayName = 'ReceiptTemplate';
 
 export default function PosScreen({ username, onLogout }) {
-  const [products, setProducts] = useState([]);
-  const [loadingProducts, setLoadingProducts] = useState(false);
-  const [categories, setCategories] = useState([]);
   const [searchText, setSearchText] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [cart, setCart] = useState([]);
-  const [cartHydrated, setCartHydrated] = useState(false);
+  const [cart, setCart] = useState(readSavedCart);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [lastOrderData, setLastOrderData] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [idempotencyKey, setIdempotencyKey] = useState('');
+  // Khóa chống tạo trùng hóa đơn; các thao tác sửa giỏ tạo khóa mới.
+  const [cartKey, setIdempotencyKey] = useState(() =>
+    readSavedCart().length > 0 ? generateIdempotencyKey() : ''
+  );
+  const idempotencyKey = cart.length > 0 ? cartKey : '';
   const [confirmPaymentOpen, setConfirmPaymentOpen] = useState(false);
   const [amountReceived, setAmountReceived] = useState(null);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
-  const [restockRequests, setRestockRequests] = useState([]);
   const [restockTarget, setRestockTarget] = useState(null);
   const [restockHistoryOpen, setRestockHistoryOpen] = useState(false);
   const [restockSubmitting, setRestockSubmitting] = useState(false);
@@ -198,15 +225,12 @@ export default function PosScreen({ username, onLogout }) {
   const [myOrders, setMyOrders] = useState([]);
   const [loadingMyOrders, setLoadingMyOrders] = useState(false);
   const [reprintingId, setReprintingId] = useState(null);
-  const [pendingReprint, setPendingReprint] = useState(false);
+  // In lại: đặt cờ rồi in sau khi hóa đơn mới đã render vào mẫu in.
+  const pendingReprintRef = useRef(false);
 
-  const [vietqrConfig, setVietqrConfig] = useState({
-    bank: process.env.NEXT_PUBLIC_VIETQR_BANK || '',
-    account: process.env.NEXT_PUBLIC_VIETQR_ACCOUNT || '',
-    name: process.env.NEXT_PUBLIC_VIETQR_NAME || '',
-  });
+  const [vietqrConfig, setVietqrConfig] = useState(readVietqrConfig);
   const [showVietqrForm, setShowVietqrForm] = useState(false);
-  const [vietqrImgError, setVietqrImgError] = useState(false);
+  const [failedVietqrUrl, setFailedVietqrUrl] = useState('');
   const [bankingMode, setBankingMode] = useState('SANDBOX');
 
   const [momoSession, setMomoSession] = useState(null);
@@ -234,53 +258,17 @@ export default function PosScreen({ username, onLogout }) {
   };
 
   useEffect(() => {
-    if (pendingReprint && lastOrderData) {
-      setPendingReprint(false);
+    if (pendingReprintRef.current && lastOrderData) {
+      pendingReprintRef.current = false;
       handlePrint();
     }
-  }, [pendingReprint, lastOrderData, handlePrint]);
+  }, [lastOrderData, handlePrint]);
 
   useEffect(() => {
-    if (!vietqrConfig.bank || !vietqrConfig.account) {
-      try {
-        const saved = localStorage.getItem(VIETQR_STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed.bank && parsed.account) {
-            setVietqrConfig(parsed);
-          }
-        }
-      } catch {}
-    }
-  }, [vietqrConfig.bank, vietqrConfig.account]);
-
-  useEffect(() => {
-    try {
-      const savedCart = sessionStorage.getItem(CART_STORAGE_KEY);
-      if (savedCart) {
-        const parsed = JSON.parse(savedCart);
-        if (Array.isArray(parsed)) {
-          setCart(parsed);
-        }
-      }
-    } catch {
-      sessionStorage.removeItem(CART_STORAGE_KEY);
-    } finally {
-      setCartHydrated(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!cartHydrated) return;
     try {
       sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
     } catch {}
-    if (cart.length > 0 && !idempotencyKey) {
-      setIdempotencyKey(generateIdempotencyKey());
-    } else if (cart.length === 0 && idempotencyKey) {
-      setIdempotencyKey('');
-    }
-  }, [cart, cartHydrated, idempotencyKey]);
+  }, [cart]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -300,48 +288,34 @@ export default function PosScreen({ username, onLogout }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const fetchCategories = useCallback(async () => {
-    try {
-      const result = await apiRequest('/categories');
-      setCategories(result.data);
-    } catch {}
-  }, []);
+  // Danh mục và đề xuất nhập hàng tải nền, lỗi thì im lặng.
+  const { data: categories } = useApiData('/categories', { initialData: [] });
+  const { data: restockRequests, reload: fetchRestockRequests } = useApiData('/restock-requests', {
+    initialData: [],
+  });
 
-  const fetchProducts = useCallback(async () => {
-    setLoadingProducts(true);
-    try {
-      const result = await apiRequest('/products', {
-        query: {
-          includeStock: 'true',
-          search: debouncedSearch.trim(),
-          categoryId: selectedCategory,
-        },
-      });
-      setProducts(result.data);
-    } catch (error) {
-      if (!error?.sessionExpired) {
-        console.error('Lỗi khi tải sản phẩm:', error);
+  const {
+    data: products,
+    loading: loadingProducts,
+    reload: fetchProducts,
+  } = useAsync(
+    async (signal) => {
+      try {
+        const result = await apiRequest('/products', {
+          query: { includeStock: 'true', search: debouncedSearch.trim(), categoryId: selectedCategory },
+          signal,
+        });
+        return result.data;
+      } catch (error) {
+        if (!error?.sessionExpired && error?.name !== 'AbortError') {
+          console.error('Lỗi khi tải sản phẩm:', error);
+        }
+        throw error;
       }
-    } finally {
-      setLoadingProducts(false);
-    }
-  }, [debouncedSearch, selectedCategory]);
-
-  const fetchRestockRequests = useCallback(async () => {
-    try {
-      const result = await apiRequest('/restock-requests');
-      setRestockRequests(result.data || []);
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    fetchCategories();
-    fetchRestockRequests();
-  }, [fetchCategories, fetchRestockRequests]);
-
-  useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
+    },
+    [debouncedSearch, selectedCategory],
+    { initialData: [] }
+  );
 
   const handleAddToCart = useCallback(
     (product) => {
@@ -439,9 +413,11 @@ export default function PosScreen({ username, onLogout }) {
       ? numericAmountReceived - totalAmount
       : 0;
 
-  useEffect(() => {
-    setVietqrImgError(false);
-  }, [vietqrConfig.bank, vietqrConfig.account, totalAmount, paymentRef]);
+  const vietqrImageUrl = `https://img.vietqr.io/image/${vietqrConfig.bank}-${vietqrConfig.account}-compact2.png?amount=${totalAmount}&addInfo=${encodeURIComponent(
+    paymentRef
+  )}&accountName=${encodeURIComponent(vietqrConfig.name || '')}`;
+  // Ảnh lỗi chỉ ẩn đúng URL đó; đổi số tiền / tài khoản thì thử tải lại.
+  const vietqrImgError = failedVietqrUrl === vietqrImageUrl;
 
   const submitOrder = useCallback(
     async (overridePaymentRef) => {
@@ -690,6 +666,7 @@ export default function PosScreen({ username, onLogout }) {
       if (result.data?.order) {
         const serverOrder = result.data.order;
         const serverDetails = result.data.details || [];
+        pendingReprintRef.current = true;
         setLastOrderData({
           orderId: serverOrder.orderNo || serverOrder._id || '',
           cashierName: serverOrder.cashierId?.username || '',
@@ -708,7 +685,6 @@ export default function PosScreen({ username, onLogout }) {
             subTotal: d.subTotal,
           })),
         });
-        setPendingReprint(true);
       } else {
         messageApi.error(result.message || 'Không thể tải chi tiết hóa đơn để in lại');
       }
@@ -1285,12 +1261,11 @@ export default function PosScreen({ username, onLogout }) {
                     {vietqrConfig.bank && vietqrConfig.account ? (
                       <>
                         {!vietqrImgError ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- ảnh VietQR tải từ dịch vụ ngoài img.vietqr.io
                           <img
-                            src={`https://img.vietqr.io/image/${vietqrConfig.bank}-${vietqrConfig.account}-compact2.png?amount=${totalAmount}&addInfo=${encodeURIComponent(
-                              paymentRef
-                            )}&accountName=${encodeURIComponent(vietqrConfig.name || '')}`}
+                            src={vietqrImageUrl}
                             alt="VietQR"
-                            onError={() => setVietqrImgError(true)}
+                            onError={() => setFailedVietqrUrl(vietqrImageUrl)}
                             style={{
                               width: '150px',
                               height: 'auto',
@@ -1433,6 +1408,7 @@ export default function PosScreen({ username, onLogout }) {
               </strong>
             </p>
             {momoQrUrl && (
+              // eslint-disable-next-line @next/next/no-img-element -- mã QR là data URL sinh tại máy
               <img
                 src={momoQrUrl}
                 alt="QR Sandbox"

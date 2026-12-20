@@ -10,11 +10,7 @@
     "seed:staff": "node scripts/seedStaff.js",
     "seed:catalog": "node scripts/seedCatalog.js",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "test:legacy": "node test/test-order.js && node test/test-payment.js && node test/test-restock.js",
-    "test:order": "node test/test-order.js",
-    "test:payment": "node test/test-payment.js",
-    "test:restock": "node test/test-restock.js"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

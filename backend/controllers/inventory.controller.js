@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Inventory from '../models/inventory.model.js';
 import InventoryLog from '../models/inventoryLog.model.js';
 import Product from '../models/product.model.js';
@@ -296,38 +297,14 @@ export const adjustBatch = async (req, res) => {
       });
     }
 
-    const batch = await Inventory.findById(id);
-    if (!batch) {
-      return res.status(404).json({
-        success: false,
-        message: 'Không tìm thấy lô hàng cần kiểm kê',
-        data: null,
-      });
-    }
-
-    const previousQty = batch.quantity;
-    if (parsedActual === previousQty) {
-      return res.status(400).json({
-        success: false,
-        message: 'Số lượng kiểm kê thực tế không thay đổi so với tồn kho hiện tại',
-        data: null,
-      });
-    }
-
-    batch.quantity = parsedActual;
-    await batch.save();
-
-    const log = await InventoryLog.create({
-      productId: batch.productId,
-      batchId: batch._id,
-      batchCode: batch.batchCode,
-      action: 'ADJUST',
-      quantityChange: parsedActual - previousQty,
-      previousQty,
-      newQty: parsedActual,
-      reason: reason.trim(),
-      performedBy: req.user.id,
-    });
+    // Đọc lô, cập nhật và ghi thẻ kho trong một transaction: nếu có đơn bán trừ kho xen giữa,
+    // MongoDB báo xung đột ghi và withTransaction chạy lại với số liệu mới.
+    const { batch, log } = await changeBatchQuantity(id, req.user.id, 'ADJUST', reason.trim(), (current) => {
+      if (parsedActual === current) {
+        throw new BatchChangeError(400, 'Số lượng kiểm kê thực tế không thay đổi so với tồn kho hiện tại');
+      }
+      return parsedActual;
+    }, 'Không tìm thấy lô hàng cần kiểm kê');
 
     const populatedBatch = await batch.populate('productId', 'name barcode');
 
@@ -340,6 +317,13 @@ export const adjustBatch = async (req, res) => {
       },
     });
   } catch (error) {
+    if (error instanceof BatchChangeError) {
+      return res.status(error.status).json({
+        success: false,
+        message: error.message,
+        data: null,
+      });
+    }
     if (error.name === 'CastError') {
       return res.status(400).json({
         success: false,
@@ -368,53 +352,19 @@ export const disposeBatch = async (req, res) => {
       });
     }
 
-    const batch = await Inventory.findById(id);
-    if (!batch) {
-      return res.status(404).json({
-        success: false,
-        message: 'Không tìm thấy lô hàng cần xuất hủy',
-        data: null,
-      });
-    }
-
-    if (batch.quantity <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Lô hàng này đã hết số lượng tồn',
-        data: null,
-      });
-    }
-
-    const qtyToDispose =
-      disposeQuantity === undefined || disposeQuantity === null || disposeQuantity === ''
-        ? batch.quantity
-        : Number(disposeQuantity);
-
-    if (!Number.isInteger(qtyToDispose) || qtyToDispose <= 0 || qtyToDispose > batch.quantity) {
-      return res.status(400).json({
-        success: false,
-        message: `Số lượng xuất hủy phải là số nguyên từ 1 đến ${batch.quantity}`,
-        data: null,
-      });
-    }
-
-    const previousQty = batch.quantity;
-    const newQty = previousQty - qtyToDispose;
-
-    batch.quantity = newQty;
-    await batch.save();
-
-    const log = await InventoryLog.create({
-      productId: batch.productId,
-      batchId: batch._id,
-      batchCode: batch.batchCode,
-      action: 'DISPOSE',
-      quantityChange: -qtyToDispose,
-      previousQty,
-      newQty,
-      reason: reason.trim(),
-      performedBy: req.user.id,
-    });
+    const { batch, log } = await changeBatchQuantity(id, req.user.id, 'DISPOSE', reason.trim(), (current) => {
+      if (current <= 0) {
+        throw new BatchChangeError(400, 'Lô hàng này đã hết số lượng tồn');
+      }
+      const qtyToDispose =
+        disposeQuantity === undefined || disposeQuantity === null || disposeQuantity === ''
+          ? current
+          : Number(disposeQuantity);
+      if (!Number.isInteger(qtyToDispose) || qtyToDispose <= 0 || qtyToDispose > current) {
+        throw new BatchChangeError(400, `Số lượng xuất hủy phải là số nguyên từ 1 đến ${current}`);
+      }
+      return current - qtyToDispose;
+    }, 'Không tìm thấy lô hàng cần xuất hủy');
 
     const populatedBatch = await batch.populate('productId', 'name barcode');
 
@@ -427,6 +377,13 @@ export const disposeBatch = async (req, res) => {
       },
     });
   } catch (error) {
+    if (error instanceof BatchChangeError) {
+      return res.status(error.status).json({
+        success: false,
+        message: error.message,
+        data: null,
+      });
+    }
     if (error.name === 'CastError') {
       return res.status(400).json({
         success: false,
@@ -523,4 +480,60 @@ export const getInventoryLogs = async (req, res) => {
       data: null,
     });
   }
+};
+
+class BatchChangeError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// Đổi số lượng một lô (kiểm kê / xuất hủy) và ghi thẻ kho trong cùng transaction.
+// computeNewQty nhận tồn hiện tại của lô, trả về tồn mới hoặc ném BatchChangeError.
+const changeBatchQuantity = async (batchId, userId, action, reason, computeNewQty, notFoundMessage) => {
+  const session = await mongoose.startSession();
+  let batch;
+  let log;
+  try {
+    await session.withTransaction(async () => {
+      const current = await Inventory.findById(batchId).session(session);
+      if (!current) {
+        throw new BatchChangeError(404, notFoundMessage);
+      }
+      const previousQty = current.quantity;
+      const newQty = computeNewQty(previousQty);
+
+      batch = await Inventory.findOneAndUpdate(
+        { _id: current._id, quantity: previousQty },
+        { $set: { quantity: newQty } },
+        { new: true, session }
+      );
+      if (!batch) {
+        // Thông thường MongoDB báo WriteConflict và withTransaction tự chạy lại;
+        // nhánh này chỉ là chốt chặn cuối nếu tồn vẫn lệch.
+        throw new BatchChangeError(409, 'Tồn kho của lô vừa thay đổi, vui lòng tải lại và thử lại');
+      }
+
+      [log] = await InventoryLog.create(
+        [
+          {
+            productId: batch.productId,
+            batchId: batch._id,
+            batchCode: batch.batchCode,
+            action,
+            quantityChange: newQty - previousQty,
+            previousQty,
+            newQty,
+            reason,
+            performedBy: userId,
+          },
+        ],
+        { session }
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
+  return { batch, log };
 };

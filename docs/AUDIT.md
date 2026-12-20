@@ -10,7 +10,7 @@ Rà soát toàn bộ backend và frontend ngày 20/12/2026, trước khi refacto
 | 2 | Xử lý/từ chối đề xuất nhập hàng chạy được 2 lần khi bấm đúp hoặc 2 người cùng xử lý: tạo 2 lô; tạo được 2 đề xuất PENDING cho cùng sản phẩm | Cao: sai tồn kho | #7 | #36 | Đã sửa (v1.2): chuyển trạng thái atomic, transaction, unique partial index |
 | 3 | Không chặn trùng mã lô trong cùng sản phẩm (nhánh 409 không bao giờ chạy vì thiếu unique index) | Trung bình | #8 | #37 | Đã sửa (v1.2): unique index `{productId, batchCode}` + script kiểm tra dữ liệu cũ |
 | 4 | Kiểm kê/xuất hủy đọc rồi ghi đè số lượng: nếu có đơn bán xen giữa thì phần đã bán bị ghi đè, tồn bị đội lên; lưu lô và ghi thẻ kho không cùng transaction | Cao: sai tồn kho | #9 | #38 | Đã sửa (v1.2): `$inc` theo chênh lệch, cùng transaction với thẻ kho |
-| 5 | Nhập lô thường tự đóng mọi đề xuất đang chờ của sản phẩm, bất kể số lượng → sai KPI thời gian đáp ứng | Trung bình | #22 | – | **Tạm giữ**, chờ chọn phương án ([ADR 0005](adr/0005-tam-giu-loi-5-6.md)) |
+| 5 | Nhập lô thường tự đóng mọi đề xuất đang chờ của sản phẩm, bất kể số lượng → sai KPI thời gian đáp ứng | Trung bình | #22 | (PR sửa lỗi 5) | Đã sửa theo phương án (a): chỉ đóng khi nhập đủ số lượng đề xuất, trong transaction ([ADR 0005](adr/0005-tam-giu-loi-5-6.md)) |
 | 6 | Bán hàng và hủy đơn không ghi thẻ kho; hủy đơn cộng hàng vào lô đã hết hạn/xuất hủy | Trung bình | #23 | – | **Tạm giữ**, chờ chọn phương án ([ADR 0005](adr/0005-tam-giu-loi-5-6.md)) |
 | 7 | `JWT_SECRET` có giá trị mặc định `'secret_key'`: quên cấu hình là ai cũng giả mạo được token Admin | Cao: bảo mật | #10 | #39 | Đã sửa (v1.2): thiếu `JWT_SECRET`/`MONGODB_URI` thì server dừng khởi động |
 
@@ -46,5 +46,5 @@ Không đổi use case, luồng nghiệp vụ hay quyền. Chi tiết trong ADR:
 
 ## 4. Việc còn mở
 
-- #22, #23 (lỗi 5, 6): chờ chọn phương án.
+- #23 (lỗi 6): chờ chọn phương án.
 - Giao diện mobile 390 px: tiêu đề card Kiểm kho bị cắt, bảng sản phẩm Admin phải cuộn ngang, nút ở header xuống dòng. Desktop và tablet không bị.

@@ -140,8 +140,7 @@ flowchart LR
 ### UC04: Nhập kho theo lô & Cảnh báo FEFO
 * **Tác nhân chính:** Inventory *(thao tác nhập kho)*; Admin *(chỉ xem giám sát)*.
 * **Tiền điều kiện:** Sản phẩm đã tồn tại; người thực hiện nhập là `Inventory`.
-* **Hậu điều kiện:** Lô hàng mới lưu vào `Inventory`, đồng thời ghi 1 dòng `IMPORT` vào `InventoryLog` và tự động đóng các `RestockRequest` đang `PENDING` của sản phẩm đó sang `FULFILLED`.
-  > **Lỗi đã biết (lỗi 5, #22):** việc tự đóng đề xuất hiện không xét số lượng nhập. Đang chờ chọn phương án sửa, xem mục 5.
+* **Hậu điều kiện:** Lô hàng mới lưu vào `Inventory`, ghi 1 dòng `IMPORT` vào `InventoryLog`. Nếu sản phẩm đang có `RestockRequest` `PENDING` và **số lượng nhập ≥ số lượng đề xuất** thì đề xuất tự chuyển sang `FULFILLED` (gắn lô vừa nhập); nhập thiếu thì đề xuất vẫn `PENDING`. Cả ba bước chạy trong một transaction. *(Lỗi 5, #22, đã sửa theo phương án (a).)*
 * **Luồng sự kiện chính:**
   1. Kiểm kho bấm **Nhập kho theo lô** (`POST /api/inventory/import`), nhập sản phẩm, mã lô, số lượng (`> 0`), giá vốn (`>= 0`), hạn sử dụng (tùy chọn).
   2. Hệ thống kiểm tra hạn sử dụng không nằm trong quá khứ, lưu lô hàng và ghi thẻ kho.
@@ -240,12 +239,12 @@ flowchart LR
 
 ## 5. Lỗi đã biết đang chờ quyết định
 
-Hai lỗi dưới đây phải đổi luồng nghiệp vụ mới sửa được, nên **giữ nguyên hành vi hiện tại** cho tới khi nhóm chọn phương án. Chi tiết: [ADR 0005](adr/0005-tam-giu-loi-5-6.md); kết quả rà soát đầy đủ: [AUDIT.md](AUDIT.md).
+Hai lỗi dưới đây phải đổi luồng nghiệp vụ mới sửa được, nên chỉ sửa sau khi nhóm chọn phương án. Chi tiết: [ADR 0005](adr/0005-tam-giu-loi-5-6.md); kết quả rà soát đầy đủ: [AUDIT.md](AUDIT.md).
 
-| Lỗi | Ảnh hưởng UC | Phương án (a), được đề xuất | Phương án (b) |
-|---|---|---|---|
-| Lỗi 5 (#22): nhập lô tự đóng mọi đề xuất `PENDING` của sản phẩm, bất kể số lượng | UC04, UC10 (KPI thời gian đáp ứng) | Chỉ tự đóng khi số lượng nhập ≥ số lượng đề xuất | Không tự đóng; chỉ nhắc, phải bấm "Nhập hàng ngay" |
-| Lỗi 6 (#23): thẻ kho thiếu dòng BÁN / HOÀN; hủy đơn cộng vào lô đã hết hạn/xuất hủy | UC07, UC08 | Vẫn cho hủy: hoàn về lô gốc rồi tự ghi xuất hủy, tồn khả dụng không tăng | Chặn hủy đơn đó |
+| Lỗi | Ảnh hưởng UC | Phương án (a) | Phương án (b) | Trạng thái |
+|---|---|---|---|---|
+| Lỗi 5 (#22): nhập lô tự đóng mọi đề xuất `PENDING` của sản phẩm, bất kể số lượng | UC04, UC10 (KPI thời gian đáp ứng) | Chỉ tự đóng khi số lượng nhập ≥ số lượng đề xuất | Không tự đóng; chỉ nhắc, phải bấm "Nhập hàng ngay" | **Đã chọn (a), đã sửa** |
+| Lỗi 6 (#23): thẻ kho thiếu dòng BÁN / HOÀN; hủy đơn cộng vào lô đã hết hạn/xuất hủy | UC07, UC08 | Vẫn cho hủy: hoàn về lô gốc rồi tự ghi xuất hủy, tồn khả dụng không tăng | Chặn hủy đơn đó | Đang chờ chọn |
 
 ## 6. Phạm vi Ngoài & Hướng phát triển Tương lai (Out of Scope)
 

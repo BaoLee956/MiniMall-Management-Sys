@@ -31,45 +31,54 @@ export const importBatch = async (userId, { productId, batchCode, quantity, cost
     throw new AppError(404, 'Sản phẩm không tồn tại');
   }
 
+  // Tạo lô, ghi thẻ kho và đóng đề xuất trong cùng một transaction: lỗi ở bước nào thì không bước nào được ghi.
   let batch;
+  const session = await mongoose.startSession();
   try {
-    batch = await Inventory.create({
-      productId,
-      batchCode,
-      quantity,
-      costPrice,
-      expirationDate: expirationDate ?? null,
+    await session.withTransaction(async () => {
+      [batch] = await Inventory.create(
+        [{ productId, batchCode, quantity, costPrice, expirationDate: expirationDate ?? null }],
+        { session }
+      );
+
+      await InventoryLog.create(
+        [
+          {
+            productId: batch.productId,
+            batchId: batch._id,
+            batchCode: batch.batchCode,
+            action: 'IMPORT',
+            quantityChange: quantity,
+            previousQty: 0,
+            newQty: quantity,
+            reason: reason || 'Nhập kho lô mới',
+            performedBy: userId,
+          },
+        ],
+        { session }
+      );
+
+      // Lỗi 5 (#22), phương án (a): chỉ tự đóng đề xuất đang chờ khi lô vừa nhập đủ số lượng đề xuất.
+      // Nhập thiếu thì đề xuất vẫn chờ, để KPI thời gian đáp ứng phản ánh đúng lúc hàng về đủ.
+      await RestockRequest.updateMany(
+        { productId: batch.productId, status: 'PENDING', requestedQuantity: { $lte: quantity } },
+        {
+          status: 'FULFILLED',
+          fulfilledBy: userId,
+          fulfilledAt: new Date(),
+          fulfilledBatchId: batch._id,
+          fulfilledBatchCode: batch.batchCode,
+          resolutionNote: 'Tự động hoàn tất khi Kiểm kho nhập lô mới đủ số lượng đề xuất',
+        },
+        { session }
+      );
     });
   } catch (error) {
     if (error.code === 11000) throw new AppError(409, 'Mã lô hàng đã tồn tại cho sản phẩm này');
     throw error;
+  } finally {
+    await session.endSession();
   }
-
-  await InventoryLog.create({
-    productId: batch.productId,
-    batchId: batch._id,
-    batchCode: batch.batchCode,
-    action: 'IMPORT',
-    quantityChange: quantity,
-    previousQty: 0,
-    newQty: quantity,
-    reason: reason || 'Nhập kho lô mới',
-    performedBy: userId,
-  });
-
-  // Hành vi hiện tại: nhập lô mới tự hoàn tất mọi đề xuất đang chờ của sản phẩm.
-  // Đang chờ xác nhận nghiệp vụ ở issue #22 (lỗi 5), giữ nguyên cho tới khi có quyết định.
-  await RestockRequest.updateMany(
-    { productId: batch.productId, status: 'PENDING' },
-    {
-      status: 'FULFILLED',
-      fulfilledBy: userId,
-      fulfilledAt: new Date(),
-      fulfilledBatchId: batch._id,
-      fulfilledBatchCode: batch.batchCode,
-      resolutionNote: 'Tự động hoàn tất khi Kiểm kho nhập lô mới',
-    }
-  );
 
   return batch.populate('productId', 'name barcode');
 };

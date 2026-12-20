@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
 import request from 'supertest';
 import app from '../src/app.js';
-import Inventory from '../models/inventory.model.js';
-import InventoryLog from '../models/inventoryLog.model.js';
+import Inventory from '../src/modules/inventory/inventory.model.js';
+import InventoryLog from '../src/modules/inventory/inventoryLog.model.js';
 import { connectTestDb, clearTestDb, closeTestDb } from './helpers/db.js';
 import { createUser, authHeader } from './helpers/factory.js';
 import { createProductViaApi, importBatch } from './helpers/catalog.js';

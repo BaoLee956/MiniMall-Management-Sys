@@ -15,3 +15,12 @@ export const validate = (schema, source = 'body') => (req, res, next) => {
 export const objectId = (message) => z.string({ error: message }).regex(/^[a-f\d]{24}$/i, message);
 
 export const idParams = (message) => z.object({ id: objectId(message) });
+
+// Chấp nhận số hoặc chuỗi số (dữ liệu từ form), tương tự Number(...).
+export const numberLike = (v) => (typeof v === 'string' && v.trim() !== '' ? Number(v) : v);
+
+// Trường tùy chọn: null hoặc chuỗi rỗng được coi như không gửi.
+export const blankToUndefined = (v) => (v === null || v === '' ? undefined : v);
+
+// Chuỗi có độ dài tối thiểu sau khi trim, dùng một thông báo cho mọi trường hợp sai.
+export const trimmedText = (min, message) => z.string({ error: message }).trim().min(min, message);

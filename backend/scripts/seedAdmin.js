@@ -7,10 +7,17 @@ dotenv.config();
 
 const seedAdmin = async () => {
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
-
     const username = process.env.ADMIN_USERNAME || 'admin';
-    const password = process.env.ADMIN_PASSWORD || '123';
+    const password = process.env.ADMIN_PASSWORD || '';
+    // Không có mật khẩu mặc định: Admin là tài khoản gốc, phải tự đặt và đủ 8 ký tự
+    // (cùng quy tắc với đổi mật khẩu).
+    if (password.length < 8) {
+      console.error('Cần đặt ADMIN_PASSWORD (tối thiểu 8 ký tự) trong backend/.env trước khi chạy seed:admin.');
+      process.exitCode = 1;
+      return;
+    }
+
+    await mongoose.connect(process.env.MONGODB_URI);
 
     const existingAdmin = await User.findOne({ username });
     if (existingAdmin) {

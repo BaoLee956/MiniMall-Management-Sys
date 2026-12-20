@@ -40,13 +40,15 @@ Xem tài liệu phân tích Use Cases chi tiết tại: [`docs/USE_CASES.md`](do
 │   ├── routes/                        # authRoutes, user, category, product, inventory, order, payment, restock
 │   ├── scripts/
 │   │   ├── seedAdmin.js               # Khởi tạo tài khoản Admin gốc duy nhất
+│   │   ├── seedStaff.js               # Tài khoản demo Thu ngân (cashier) & Kiểm kho (inventory)
 │   │   └── seedCatalog.js             # Seed 6 danh mục, 29 sản phẩm mẫu & tồn kho ban đầu
-│   ├── test/
-│   │   ├── test-api.js                # Test danh mục, sản phẩm, EAN-13, tìm kiếm không dấu
-│   │   ├── test-auth.js               # Test JWT, khóa user, cố định vai trò, tách quyền Admin/Inventory/Cashier
-│   │   ├── test-order.js              # Test FEFO, Transaction, Idempotency, Hủy đơn, Kiểm kho, Số hóa đơn HD-...
-│   │   ├── test-payment.js            # Test MoMo & Banking Sandbox QR
-│   │   └── test-restock.js            # Test luồng ánh xạ 3 actor: Cashier -> Inventory -> Admin
+│   ├── tests/                         # Vitest + Supertest + MongoDB replica set trong bộ nhớ
+│   │   ├── auth.test.js               # JWT, khóa user, cố định vai trò, tách quyền Admin/Inventory/Cashier
+│   │   ├── catalog.test.js            # Danh mục, sản phẩm, EAN-13, tìm kiếm không dấu
+│   │   ├── order.test.js              # FEFO, Transaction, Idempotency, Hủy đơn, Báo cáo, Kiểm kho, Số hóa đơn HD-...
+│   │   ├── payment.test.js            # MoMo & Banking Sandbox QR
+│   │   ├── restock.test.js            # Luồng đề xuất Cashier -> Inventory -> Admin
+│   │   ├── helpers/ · setup/          # Tạo dữ liệu test, khởi động replica set
 │   ├── utils/
 │   │   ├── barcode.js                 # Sinh & kiểm tra checksum mã vạch EAN-13
 │   │   └── text.js                    # Chuẩn hóa chuỗi tiếng Việt không dấu phục vụ tìm kiếm
@@ -152,8 +154,6 @@ npm run dev
 cd backend
 npm test
 ```
-
-Các script kiểm thử cũ chưa chuyển sang Vitest (gọi vào Backend đang chạy, cần chạy các lệnh seed trước) vẫn chạy được bằng `npm run test:legacy` hoặc từng kịch bản: `npm run test:order`, `npm run test:payment`, `npm run test:restock`.
 
 ---
 

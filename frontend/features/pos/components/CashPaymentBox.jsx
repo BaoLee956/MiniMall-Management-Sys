@@ -1,6 +1,8 @@
 'use client';
 
-import { Button, InputNumber } from 'antd';
+import { Button, InputNumber, theme } from 'antd';
+import { formatVnd } from '@/components/ui';
+import { colors } from '@/theme/theme';
 
 // Ô nhập tiền khách đưa, các mệnh giá nhanh và tiền thối (phương thức Tiền mặt).
 export default function CashPaymentBox({
@@ -11,14 +13,16 @@ export default function CashPaymentBox({
   numericAmountReceived,
   changeAmount,
 }) {
+  const { token } = theme.useToken();
+  const isShort = hasEnteredCash && numericAmountReceived < totalAmount;
   return (
     <div
       style={{
         marginBottom: '10px',
         padding: '10px',
-        backgroundColor: '#fafafa',
+        backgroundColor: token.colorFillAlter,
         borderRadius: '8px',
-        border: '1px solid #eee',
+        border: `1px solid ${token.colorBorderSecondary}`,
       }}
     >
       <div style={{ fontWeight: 600, marginBottom: '6px', fontSize: '13px' }}>
@@ -52,17 +56,8 @@ export default function CashPaymentBox({
         }}
       >
         <span>Tiền thối:</span>
-        <span
-          style={{
-            color:
-              hasEnteredCash && numericAmountReceived < totalAmount
-                ? '#cf1322'
-                : '#1677ff',
-          }}
-        >
-          {hasEnteredCash && numericAmountReceived < totalAmount
-            ? `Thiếu ${(totalAmount - numericAmountReceived).toLocaleString('vi-VN')} đ`
-            : `${changeAmount.toLocaleString('vi-VN')} đ`}
+        <span style={{ color: isShort ? colors.error : token.colorInfo }}>
+          {isShort ? `Thiếu ${formatVnd(totalAmount - numericAmountReceived)}` : formatVnd(changeAmount)}
         </span>
       </div>
     </div>

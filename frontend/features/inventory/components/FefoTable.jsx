@@ -1,9 +1,9 @@
 'use client';
 
-import { Button, Table, Tag } from 'antd';
+import { Button, Table, theme } from 'antd';
+import { StatusTag, formatVnd } from '@/components/ui';
 import {
   expiryRowProps,
-  formatMoney,
   formatProduct,
   getExpiryStatus,
   getFefoWindowStatus,
@@ -12,6 +12,7 @@ import {
 // Lô sắp hết hạn / đã hết hạn. readOnly (Admin) có thêm cột giá nhập, nhãn cảnh báo theo số ngày
 // FEFO và không có nút xuất hủy.
 export default function FefoTable({ batches, loading, fefoDays, readOnly = false, pageSize = 10, onWriteOff }) {
+  const { token } = theme.useToken();
   const statusOf = (record) =>
     readOnly ? getFefoWindowStatus(record.expirationDate, fefoDays) : getExpiryStatus(record.expirationDate);
 
@@ -25,7 +26,7 @@ export default function FefoTable({ batches, loading, fefoDays, readOnly = false
     },
     { title: 'SL còn', dataIndex: 'quantity', key: 'quantity', align: 'right' },
     ...(readOnly
-      ? [{ title: 'Giá nhập', dataIndex: 'costPrice', key: 'costPrice', align: 'right', render: formatMoney }]
+      ? [{ title: 'Giá nhập', dataIndex: 'costPrice', key: 'costPrice', align: 'right', render: formatVnd }]
       : []),
     {
       title: 'Hạn sử dụng',
@@ -38,7 +39,7 @@ export default function FefoTable({ batches, loading, fefoDays, readOnly = false
       key: 'warning',
       render: (_, record) => {
         const status = statusOf(record);
-        return <Tag color={status.color}>{status.label}</Tag>;
+        return <StatusTag tone={status.tone}>{status.label}</StatusTag>;
       },
     },
   ];
@@ -64,7 +65,7 @@ export default function FefoTable({ batches, loading, fefoDays, readOnly = false
       scroll={{ x: 'max-content' }}
       pagination={{ pageSize }}
       bordered
-      onRow={(record) => expiryRowProps(statusOf(record))}
+      onRow={(record) => expiryRowProps(statusOf(record), token)}
     />
   );
 }

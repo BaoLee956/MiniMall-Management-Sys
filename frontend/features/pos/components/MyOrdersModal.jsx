@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Modal, Table, Tag } from 'antd';
+import { Button, Modal, Table, Tag, theme } from 'antd';
+import { MoneyText, StatusTag, orderStatusTone } from '@/components/ui';
 
 // Danh sách hóa đơn của thu ngân theo ngày, kèm nút in lại.
 export default function MyOrdersModal({
@@ -15,6 +16,7 @@ export default function MyOrdersModal({
   onReprint,
   isMobile,
 }) {
+  const { token } = theme.useToken();
   return (
     <Modal
       title="Đơn hàng của tôi (In lại hóa đơn)"
@@ -41,7 +43,7 @@ export default function MyOrdersModal({
           }}
           style={{
             padding: '4px 10px',
-            border: '1px solid #d9d9d9',
+            border: `1px solid ${token.colorBorder}`,
             borderRadius: 6,
             fontSize: 13,
           }}
@@ -81,16 +83,14 @@ export default function MyOrdersModal({
             dataIndex: 'totalAmount',
             key: 'totalAmount',
             align: 'right',
-            render: (v) => <strong>{Number(v || 0).toLocaleString('vi-VN')} đ</strong>,
+            render: (v) => <MoneyText value={v} strong />,
           },
           {
             title: 'Trạng thái',
             dataIndex: 'status',
             key: 'status',
             render: (s) => (
-              <Tag color={s === 'COMPLETED' ? 'green' : 'red'}>
-                {s === 'COMPLETED' ? 'Hoàn thành' : 'Đã hủy'}
-              </Tag>
+              <StatusTag tone={orderStatusTone(s)}>{s === 'COMPLETED' ? 'Hoàn thành' : 'Đã hủy'}</StatusTag>
             ),
           },
           {

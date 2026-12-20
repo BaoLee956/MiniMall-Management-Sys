@@ -1,6 +1,7 @@
 'use client';
 
-import { Badge, Drawer, Layout, Menu } from 'antd';
+import { Badge, Drawer, Layout, Menu, theme } from 'antd';
+import { colors } from '@/theme/theme';
 
 const { Sider } = Layout;
 
@@ -9,7 +10,6 @@ const brandStyle = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  color: '#fff',
   fontWeight: 700,
   borderBottom: '1px solid rgba(255,255,255,0.1)',
 };
@@ -34,12 +34,14 @@ export default function InventoryNav({
   lowStockCount,
   fefoCount,
 }) {
+  const { token } = theme.useToken();
+  const brand = { ...brandStyle, color: token.colorTextLightSolid };
   const menuItems = [
     {
       key: 'requests',
       label: labelWithBadge(
         'Đề xuất từ Quầy',
-        pendingRestockCount > 0 && <Badge count={pendingRestockCount} size="small" color="#1677ff" />
+        pendingRestockCount > 0 && <Badge count={pendingRestockCount} size="small" color="blue" />
       ),
     },
     {
@@ -51,7 +53,7 @@ export default function InventoryNav({
       key: 'fefo',
       label: labelWithBadge(
         'Cảnh báo FEFO',
-        fefoCount > 0 && <Badge count={fefoCount} size="small" color="#fa8c16" />
+        fefoCount > 0 && <Badge count={fefoCount} size="small" color={colors.warning} />
       ),
     },
     { key: 'thresholds', label: 'Định mức tồn kho' },
@@ -62,7 +64,7 @@ export default function InventoryNav({
     <>
       {!isMobile && (
         <Sider collapsible collapsed={collapsed} onCollapse={onCollapse} width={235}>
-          <div style={{ ...brandStyle, fontSize: collapsed ? 14 : 16 }}>
+          <div style={{ ...brand, fontSize: collapsed ? 14 : 16 }}>
             {collapsed ? 'KHO' : 'MiniMall Kiểm Kho'}
           </div>
           <Menu
@@ -79,11 +81,11 @@ export default function InventoryNav({
         placement="left"
         open={isMobile && mobileMenuOpen}
         onClose={onMobileMenuClose}
-        width={245}
+        size={245}
         closable={false}
-        styles={{ body: { padding: 0, background: '#001529' } }}
+        styles={{ body: { padding: 0, background: colors.primaryDark } }}
       >
-        <div style={{ ...brandStyle, fontSize: 16 }}>MiniMall Kiểm Kho</div>
+        <div style={{ ...brand, fontSize: 16 }}>MiniMall Kiểm Kho</div>
         <Menu
           theme="dark"
           mode="inline"

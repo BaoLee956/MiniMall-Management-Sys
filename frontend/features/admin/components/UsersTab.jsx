@@ -12,6 +12,7 @@ import {
   Space,
   message,
 } from 'antd';
+import { StatusTag } from '@/components/ui';
 import { apiRequest, notifyApiError } from '@/lib/api';
 import { useApiData } from '@/lib/useAsync';
 
@@ -98,9 +99,7 @@ export default function UsersTab() {
       dataIndex: 'isActive',
       key: 'isActive',
       render: (isActive) => (
-        <Tag color={isActive ? 'green' : 'red'}>
-          {isActive ? 'Hoạt động' : 'Đã khóa'}
-        </Tag>
+        <StatusTag tone={isActive ? 'success' : 'error'}>{isActive ? 'Hoạt động' : 'Đã khóa'}</StatusTag>
       ),
     },
     {

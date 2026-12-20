@@ -1,5 +1,7 @@
 # MiniMall Management System (MiniPOS)
 
+[![CI](https://github.com/BaoLee956/MiniMall-Management-Sys/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/BaoLee956/MiniMall-Management-Sys/actions/workflows/ci.yml)
+
 Hệ thống quản lý bán hàng và kho cho cửa hàng tiện lợi MiniMall, phân tách 3 vai trò chuyên biệt (**Admin**, **Thu ngân**, **Kiểm kho**) với giao diện **responsive** trên Desktop, Tablet và Mobile:
 - **Backend:** Node.js (ES Modules), Express 4, Mongoose 8 (MongoDB Atlas Replica Set cho Transaction ACID), JWT Authentication & `bcryptjs`.
 - **Frontend:** Next.js 16 (App Router), React 19, Ant Design 6, `react-to-print` (in hóa đơn & tem mã vạch), `@zxing/browser` (quét mã vạch bằng camera), `jsbarcode` & `qrcode`.
@@ -40,13 +42,15 @@ Xem tài liệu phân tích Use Cases chi tiết tại: [`docs/USE_CASES.md`](do
 │   ├── routes/                        # authRoutes, user, category, product, inventory, order, payment, restock
 │   ├── scripts/
 │   │   ├── seedAdmin.js               # Khởi tạo tài khoản Admin gốc duy nhất
+│   │   ├── seedStaff.js               # Tài khoản demo Thu ngân (cashier) & Kiểm kho (inventory)
 │   │   └── seedCatalog.js             # Seed 6 danh mục, 29 sản phẩm mẫu & tồn kho ban đầu
-│   ├── test/
-│   │   ├── test-api.js                # Test danh mục, sản phẩm, EAN-13, tìm kiếm không dấu
-│   │   ├── test-auth.js               # Test JWT, khóa user, cố định vai trò, tách quyền Admin/Inventory/Cashier
-│   │   ├── test-order.js              # Test FEFO, Transaction, Idempotency, Hủy đơn, Kiểm kho, Số hóa đơn HD-...
-│   │   ├── test-payment.js            # Test MoMo & Banking Sandbox QR
-│   │   └── test-restock.js            # Test luồng ánh xạ 3 actor: Cashier -> Inventory -> Admin
+│   ├── tests/                         # Vitest + Supertest + MongoDB replica set trong bộ nhớ
+│   │   ├── auth.test.js               # JWT, khóa user, cố định vai trò, tách quyền Admin/Inventory/Cashier
+│   │   ├── catalog.test.js            # Danh mục, sản phẩm, EAN-13, tìm kiếm không dấu
+│   │   ├── order.test.js              # FEFO, Transaction, Idempotency, Hủy đơn, Báo cáo, Kiểm kho, Số hóa đơn HD-...
+│   │   ├── payment.test.js            # MoMo & Banking Sandbox QR
+│   │   ├── restock.test.js            # Luồng đề xuất Cashier -> Inventory -> Admin
+│   │   ├── helpers/ · setup/          # Tạo dữ liệu test, khởi động replica set
 │   ├── utils/
 │   │   ├── barcode.js                 # Sinh & kiểm tra checksum mã vạch EAN-13
 │   │   └── text.js                    # Chuẩn hóa chuỗi tiếng Việt không dấu phục vụ tìm kiếm
@@ -132,10 +136,11 @@ ADMIN_USERNAME=admin
 ADMIN_PASSWORD=123
 ```
 
-Khởi tạo tài khoản **Admin** gốc và dữ liệu danh mục/sản phẩm/tồn kho mẫu:
+Khởi tạo tài khoản **Admin** gốc, tài khoản demo **Thu ngân** và **Kiểm kho**, cùng dữ liệu danh mục/sản phẩm/tồn kho mẫu:
 
 ```bash
 npm run seed:admin
+npm run seed:staff
 npm run seed:catalog
 ```
 
@@ -145,14 +150,12 @@ Khởi động máy chủ Backend (mặc định tại `http://127.0.0.1:5000`):
 npm run dev
 ```
 
-*(Tùy chọn)* Chạy toàn bộ 5 bộ kiểm thử tự động ở một terminal khác (khi Backend đang chạy):
+*(Tùy chọn)* Chạy bộ kiểm thử tự động (Vitest + Supertest). Không cần Backend đang chạy và không cần Atlas: test tự dựng MongoDB replica set trong bộ nhớ (lần đầu sẽ tải binary MongoDB):
 
 ```bash
 cd backend
 npm test
 ```
-
-Hoặc chạy riêng từng kịch bản: `npm run test:catalog`, `npm run test:order`, `npm run test:auth`, `npm run test:payment`, `npm run test:restock`.
 
 ---
 
@@ -193,7 +196,7 @@ npm run build
 
 ## Tài khoản kiểm thử mặc định
 
-Sau khi chạy `npm run seed:admin` và `npm test`:
+Sau khi chạy `npm run seed:admin` và `npm run seed:staff`:
 - **Admin:** `username: admin` / `password: 123` → Màn hình Quản trị (`AdminScreen`).
 - **Thu ngân (Cashier):** `username: cashier` / `password: 12345678` → Màn hình Bán hàng (`PosScreen`).
 - **Kiểm kho (Inventory):** `username: inventory` / `password: 12345678` → Màn hình Kiểm kho (`InventoryScreen`).

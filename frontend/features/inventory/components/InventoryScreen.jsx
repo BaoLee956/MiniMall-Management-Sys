@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { Grid, Layout, message } from 'antd';
+import { Grid, Layout, message, theme } from 'antd';
 import ChangePasswordModal from '@/features/auth/components/ChangePasswordModal';
 import InventoryNav from '@/features/inventory/components/InventoryNav';
-import InventoryHeader from '@/features/inventory/components/InventoryHeader';
+import AccountActions from '@/features/auth/components/AccountActions';
+import { PageHeader } from '@/components/ui';
 import InventoryOverview from '@/features/inventory/components/InventoryOverview';
 import InventorySection from '@/features/inventory/components/InventorySection';
 import InventoryActionModals from '@/features/inventory/components/InventoryActionModals';
@@ -30,6 +31,7 @@ export default function InventoryScreen({ username, onLogout }) {
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const screens = Grid.useBreakpoint();
   const isMobile = screens.md === false;
+  const { token } = theme.useToken();
 
   const [fefoDays, setFefoDays] = useState(30);
   const [includeExpired, setIncludeExpired] = useState(true);
@@ -79,20 +81,24 @@ export default function InventoryScreen({ username, onLogout }) {
       />
 
       <Layout style={{ minWidth: 0 }}>
-        <InventoryHeader
+        <PageHeader
           title={SECTION_TITLES[activeMenu]}
-          isMobile={isMobile}
-          username={username}
-          onOpenMenu={() => setMobileMenuOpen(true)}
-          onChangePassword={() => setChangePasswordOpen(true)}
-          onLogout={onLogout}
+          onMenuClick={() => setMobileMenuOpen(true)}
+          extra={
+            <AccountActions
+              greeting="Kiểm kho:"
+              username={username}
+              onChangePassword={() => setChangePasswordOpen(true)}
+              onLogout={onLogout}
+            />
+          }
         />
 
         <Content
           style={{
             margin: isMobile ? 8 : 16,
             padding: isMobile ? 12 : 20,
-            background: '#fff',
+            background: token.colorBgContainer,
             borderRadius: 8,
             minWidth: 0,
           }}

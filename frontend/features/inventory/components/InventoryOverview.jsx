@@ -1,6 +1,7 @@
 'use client';
 
-import { Alert, Button, Card, Col, Row, Statistic } from 'antd';
+import { Alert, Button, Col, Row } from 'antd';
+import { StatCard } from '@/components/ui';
 
 // Cảnh báo và KPI phía trên mọi mục của màn Kiểm kho.
 export default function InventoryOverview({ pendingRestockCount, lowStockItems, fefoBatches, totalStock, onNavigate }) {
@@ -40,29 +41,23 @@ export default function InventoryOverview({ pendingRestockCount, lowStockItems, 
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={8}>
-          <Card size="small">
-            <Statistic
-              title="Cảnh báo thiếu hàng"
-              value={lowStockItems.length}
-              suffix="SP"
-              styles={{ content: { color: lowStockItems.length > 0 ? '#cf1322' : '#389e0d' } }}
-            />
-          </Card>
+          <StatCard
+            title="Cảnh báo thiếu hàng"
+            value={lowStockItems.length}
+            suffix="SP"
+            tone={lowStockItems.length > 0 ? 'error' : 'success'}
+          />
         </Col>
         <Col xs={24} sm={8}>
-          <Card size="small">
-            <Statistic
-              title="Lô cảnh báo FEFO / Hết hạn"
-              value={fefoBatches.length}
-              suffix={expiredBatchCount > 0 ? `(${expiredBatchCount} hết hạn)` : 'lô'}
-              styles={{ content: { color: fefoBatches.length > 0 ? '#d46b08' : '#389e0d' } }}
-            />
-          </Card>
+          <StatCard
+            title="Lô cảnh báo FEFO / Hết hạn"
+            value={fefoBatches.length}
+            suffix={expiredBatchCount > 0 ? `(${expiredBatchCount} hết hạn)` : 'lô'}
+            tone={fefoBatches.length > 0 ? 'warning' : 'success'}
+          />
         </Col>
         <Col xs={24} sm={8}>
-          <Card size="small">
-            <Statistic title="Tổng số lượng tồn kho" value={totalStock || 0} />
-          </Card>
+          <StatCard title="Tổng số lượng tồn kho" value={totalStock} />
         </Col>
       </Row>
     </>

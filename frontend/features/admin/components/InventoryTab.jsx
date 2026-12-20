@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, Button, Card, Col, Row, Select, Statistic, Tag, message } from 'antd';
+import { Alert, Button, Card, Col, Row, Select, message } from 'antd';
+import { StatCard, StatusTag } from '@/components/ui';
 import LowStockTable from '@/features/inventory/components/LowStockTable';
 import FefoTable from '@/features/inventory/components/FefoTable';
 import BatchTable from '@/features/inventory/components/BatchTable';
@@ -46,28 +47,22 @@ export default function InventoryTab() {
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={8}>
-          <Card size="small">
-            <Statistic title="Tổng tồn khả dụng" value={stockData.totalStock || 0} />
-          </Card>
+          <StatCard title="Tổng tồn khả dụng" value={stockData.totalStock} />
         </Col>
         <Col xs={24} sm={8}>
-          <Card size="small">
-            <Statistic
-              title="Sản phẩm dưới định mức / Hết hàng"
-              value={lowStockItems.length}
-              suffix={outOfStockCount > 0 ? `(${outOfStockCount} hết)` : ''}
-              styles={{ content: { color: lowStockItems.length > 0 ? '#cf1322' : '#389e0d' } }}
-            />
-          </Card>
+          <StatCard
+            title="Sản phẩm dưới định mức / Hết hàng"
+            value={lowStockItems.length}
+            suffix={outOfStockCount > 0 ? `(${outOfStockCount} hết)` : ''}
+            tone={lowStockItems.length > 0 ? 'error' : 'success'}
+          />
         </Col>
         <Col xs={24} sm={8}>
-          <Card size="small">
-            <Statistic
-              title={`Lô cảnh báo FEFO (${fefoDays} ngày)`}
-              value={fefoBatches.length}
-              styles={{ content: { color: fefoBatches.length > 0 ? '#d46b08' : '#389e0d' } }}
-            />
-          </Card>
+          <StatCard
+            title={`Lô cảnh báo FEFO (${fefoDays} ngày)`}
+            value={fefoBatches.length}
+            tone={fefoBatches.length > 0 ? 'warning' : 'success'}
+          />
         </Col>
       </Row>
 
@@ -124,10 +119,10 @@ export default function InventoryTab() {
         style={{ marginBottom: 16 }}
         extra={
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <Tag color="gold">Chờ xử lý: {restockSummary.pendingCount}</Tag>
-            <Tag color="green">Đã đáp ứng: {restockSummary.fulfilledCount}</Tag>
-            <Tag color="red">Từ chối: {restockSummary.rejectedCount}</Tag>
-            <Tag color="blue">TB xử lý: {restockSummary.avgLeadTimeMinutes} phút</Tag>
+            <StatusTag tone="pending">Chờ xử lý: {restockSummary.pendingCount}</StatusTag>
+            <StatusTag tone="success">Đã đáp ứng: {restockSummary.fulfilledCount}</StatusTag>
+            <StatusTag tone="error">Từ chối: {restockSummary.rejectedCount}</StatusTag>
+            <StatusTag tone="info">TB xử lý: {restockSummary.avgLeadTimeMinutes} phút</StatusTag>
           </div>
         }
       >

@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Button, Input, Radio } from 'antd';
+import { Alert, Button, Input, Radio, theme } from 'antd';
 
 // Phương thức Ngân hàng: chọn QR Sandbox hoặc VietQR thật (kèm form cấu hình tài khoản).
 export default function BankingPaymentBox({
@@ -10,6 +10,7 @@ export default function BankingPaymentBox({
   totalAmount,
   paymentRef,
 }) {
+  const { token } = theme.useToken();
   const {
     vietqrConfig,
     showVietqrForm,
@@ -31,9 +32,9 @@ export default function BankingPaymentBox({
         textAlign: 'center',
         marginBottom: '10px',
         padding: '10px',
-        backgroundColor: '#fafafa',
+        backgroundColor: token.colorFillAlter,
         borderRadius: '8px',
-        border: '1px solid #eee',
+        border: `1px solid ${token.colorBorderSecondary}`,
       }}
     >
       <div style={{ marginBottom: 8 }}>
@@ -48,7 +49,7 @@ export default function BankingPaymentBox({
       </div>
 
       {bankingMode === 'SANDBOX' ? (
-        <div style={{ fontSize: 12, color: '#555', textAlign: 'left' }}>
+        <div style={{ fontSize: 12, color: token.colorTextSecondary, textAlign: 'left' }}>
           Bấm <strong>Tạo QR Ngân hàng</strong> để tạo mã QR trỏ sang trang chuyển khoản
           mô phỏng. Dùng Camera điện thoại quét QR (cùng Wi-Fi) để demo không mất tiền thật.
         </div>
@@ -126,7 +127,7 @@ export default function BankingPaymentBox({
                 <Alert
                   type="warning"
                   showIcon
-                  message="Không tải được ảnh QR từ img.vietqr.io (kiểm tra mạng hoặc mã ngân hàng/STK)"
+                  title="Không tải được ảnh QR từ img.vietqr.io (kiểm tra mạng hoặc mã ngân hàng/STK)"
                   style={{ marginBottom: 6, textAlign: 'left' }}
                 />
               )}
@@ -139,7 +140,7 @@ export default function BankingPaymentBox({
             <Alert
               type="warning"
               showIcon
-              message="Chưa cấu hình VietQR. Bấm 'Cấu hình TK' ở trên hoặc tạo frontend/.env.local"
+              title="Chưa cấu hình VietQR. Bấm 'Cấu hình TK' ở trên hoặc tạo frontend/.env.local"
               style={{ textAlign: 'left' }}
             />
           )}

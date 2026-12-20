@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Grid, message } from 'antd';
+import { Grid, message, theme } from 'antd';
+import { colors } from '@/theme/theme';
 import ChangePasswordModal from '@/features/auth/components/ChangePasswordModal';
 import CameraScannerModal from '@/features/pos/components/CameraScannerModal';
 import ReceiptTemplate from '@/features/pos/components/ReceiptTemplate';
@@ -30,6 +31,7 @@ export default function PosScreen({ username, onLogout }) {
   const screens = Grid.useBreakpoint();
   const isStacked = screens.lg === false;
   const isMobile = screens.md === false;
+  const { token } = theme.useToken();
 
   const productList = useProducts();
   const { products, fetchProducts } = productList;
@@ -78,7 +80,7 @@ export default function PosScreen({ username, onLogout }) {
         flexDirection: 'column',
         minHeight: '100vh',
         height: isStacked ? 'auto' : '100vh',
-        background: '#f5f5f5',
+        background: colors.pageBg,
       }}
     >
       {contextHolder}
@@ -134,9 +136,9 @@ export default function PosScreen({ username, onLogout }) {
             flex: isStacked ? 'none' : 4,
             minWidth: isStacked ? '100%' : 330,
             padding: isMobile ? '12px' : '16px',
-            borderLeft: isStacked ? 'none' : '1px solid #e8e8e8',
-            borderTop: isStacked ? '2px solid #e8e8e8' : 'none',
-            backgroundColor: '#fff',
+            borderLeft: isStacked ? 'none' : `1px solid ${token.colorBorderSecondary}`,
+            borderTop: isStacked ? `2px solid ${token.colorBorderSecondary}` : 'none',
+            backgroundColor: token.colorBgContainer,
             display: 'flex',
             flexDirection: 'column',
             overflow: isStacked ? 'visible' : 'hidden',

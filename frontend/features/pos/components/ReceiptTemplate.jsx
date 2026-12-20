@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { formatVnd } from '@/components/ui';
 
 const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
   const items = orderData ? orderData.items : [];
@@ -76,7 +77,7 @@ const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
                 {item.quantity}
               </td>
               <td style={{ textAlign: 'right', padding: '4px 0' }}>
-                {Number(item.subTotal || 0).toLocaleString('vi-VN')} đ
+                {formatVnd(item.subTotal)}
               </td>
             </tr>
           ))}
@@ -95,7 +96,7 @@ const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
         }}
       >
         <span>Tổng tiền:</span>
-        <span>{Number(totalAmount || 0).toLocaleString('vi-VN')} đ</span>
+        <span>{formatVnd(totalAmount)}</span>
       </div>
 
       {amountReceived !== null && amountReceived !== undefined && (
@@ -109,7 +110,7 @@ const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
             }}
           >
             <span>Khách đưa:</span>
-            <span>{Number(amountReceived).toLocaleString('vi-VN')} đ</span>
+            <span>{formatVnd(amountReceived)}</span>
           </div>
           <div
             style={{
@@ -121,7 +122,7 @@ const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
             }}
           >
             <span>Tiền thối:</span>
-            <span>{Number(changeAmount || 0).toLocaleString('vi-VN')} đ</span>
+            <span>{formatVnd(changeAmount)}</span>
           </div>
         </>
       )}

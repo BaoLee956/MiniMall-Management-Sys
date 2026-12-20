@@ -45,3 +45,20 @@ Font **Be Vietnam Pro**, tải bằng `next/font/google` trong `app/layout.js`:
 - Không viết mã màu trực tiếp trong component. Lấy từ `colors` (`import { colors } from '@/theme/theme'`) hoặc từ token của antd (`theme.useToken()`).
 - Màn hình mới thuộc khu vực nào thì bọc bằng `AreaTheme` tương ứng.
 - Màu thương hiệu bên ngoài là ngoại lệ (trang sandbox: MoMo `#a50064`, ngân hàng `#006837`): đó là màu của bên thứ ba, không phải token của MiniMall.
+- Bản in (hóa đơn `ReceiptTemplate.jsx`, tem mã vạch `BarcodeLabelModal.jsx`) giữ chữ đen trên nền trắng.
+- Màu trung tính (nền thẻ, viền, chữ phụ) lấy từ token antd: `colorBgContainer`, `colorBorderSecondary`, `colorBorder`, `colorFillAlter`, `colorTextSecondary`, `colorTextLightSolid` (chữ trên nền tối).
+
+## Component dùng chung (`frontend/components/ui`)
+
+Import từ `@/components/ui`.
+
+| Component | API | Dùng cho |
+|---|---|---|
+| `PageHeader` | `title`, `onMenuClick?` (hiện nút "Menu" trên mobile), `extra?` | Thanh tiêu đề Admin, Kiểm kho |
+| `StatCard` | `title`, `value`, `suffix?`, `tone?` (`success` / `warning` / `error`), `money?` | Thẻ KPI |
+| `StatusTag` | `tone` (`success` / `warning` / `error` / `pending` / `info` / `default`), `children` = nhãn | Trạng thái đơn, tồn kho, đề xuất, HSD. Nhãn do màn hình tự đặt |
+| `MoneyText` | `value`, `strong?`, `tone?` (`error` / `success` / `warning` / `muted`), `style?` | Số tiền VND (`1.234.567 đ`), không xuống dòng |
+| `formatVnd(value)` | trả về chuỗi | Tiền trong chuỗi: cột bảng, `okText`, tiêu đề |
+| `EmptyState` | `description?` (mặc định "Chưa có dữ liệu") | Trạng thái rỗng; là `renderEmpty` mặc định của mọi bảng/ô chọn (`app/providers.js`) |
+
+Hàm chọn tông: `orderStatusTone(status)`, `restockStatusTone(status)`, `stockTone(stock, minStock)`.

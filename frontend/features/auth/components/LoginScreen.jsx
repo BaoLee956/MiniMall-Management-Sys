@@ -51,7 +51,7 @@ export default function LoginScreen() {
         <Card style={{ width: '100%', maxWidth: 400, boxShadow: '0 4px 24px rgba(0,0,0,0.1)', borderRadius: 12 }}>
           <div style={{ textAlign: 'center', marginBottom: 24 }}>
             <Title level={3} style={{ margin: 0 }}>Đăng nhập hệ thống</Title>
-            <p style={{ color: '#888', marginTop: 4 }}>MiniMall POS</p>
+            <p style={{ color: colors.textMuted, marginTop: 4 }}>MiniMall POS</p>
           </div>
           <Form layout="vertical" onFinish={handleSubmit} autoComplete="off">
             <Form.Item

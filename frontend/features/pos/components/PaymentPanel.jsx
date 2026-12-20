@@ -1,6 +1,8 @@
 'use client';
 
-import { Button, Radio } from 'antd';
+import { Button, Radio, theme } from 'antd';
+import { MoneyText } from '@/components/ui';
+import { colors } from '@/theme/theme';
 import CashPaymentBox from '@/features/pos/components/CashPaymentBox';
 import BankingPaymentBox from '@/features/pos/components/BankingPaymentBox';
 
@@ -28,11 +30,13 @@ export default function PaymentPanel({
     changeAmount,
     handleCheckout,
   } = checkout;
+  const { token } = theme.useToken();
+  const canCheckout = cartCount > 0 && !isCashInsufficient;
 
   return (
     <div
       style={{
-        borderTop: '2px solid #262626',
+        borderTop: `2px solid ${token.colorText}`,
         paddingTop: '12px',
         marginTop: '10px',
       }}
@@ -47,9 +51,7 @@ export default function PaymentPanel({
         }}
       >
         <span>Tổng tiền:</span>
-        <span style={{ color: '#cf1322' }}>
-          {totalAmount.toLocaleString('vi-VN')} đ
-        </span>
+        <MoneyText value={totalAmount} tone="error" />
       </div>
 
       <div style={{ marginBottom: '10px' }}>
@@ -92,6 +94,7 @@ export default function PaymentPanel({
           style={{
             marginBottom: '10px',
             padding: '10px 12px',
+            // Màu thương hiệu MoMo (bên thứ ba, ngoại lệ của design token).
             backgroundColor: '#fff0f6',
             borderRadius: '8px',
             border: '1px dashed #eb2f96',
@@ -101,7 +104,7 @@ export default function PaymentPanel({
           <div style={{ fontWeight: 700, color: '#a50064', marginBottom: 4 }}>
             Thanh toán Ví MoMo Sandbox (Tạo QR thực tế)
           </div>
-          <div style={{ color: '#555' }}>
+          <div style={{ color: token.colorTextSecondary }}>
             Bấm <strong>Thanh Toán</strong> để tạo mã QR trỏ sang trang mô phỏng ví MoMo.
             Đơn hàng sẽ tự hoàn tất ngay khi khách xác nhận trả tiền trên trang sandbox.
           </div>
@@ -118,10 +121,8 @@ export default function PaymentPanel({
           style={{
             flex: 1,
             height: 46,
-            backgroundColor:
-              cartCount === 0 || isCashInsufficient ? undefined : '#52c41a',
-            borderColor:
-              cartCount === 0 || isCashInsufficient ? undefined : '#52c41a',
+            backgroundColor: canCheckout ? colors.success : undefined,
+            borderColor: canCheckout ? colors.success : undefined,
             fontWeight: 'bold',
           }}
         >

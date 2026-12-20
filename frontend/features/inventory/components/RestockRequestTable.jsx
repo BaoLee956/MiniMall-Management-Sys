@@ -1,6 +1,8 @@
 'use client';
 
 import { Button, Space, Table, Tag } from 'antd';
+import { StatusTag, restockStatusTone } from '@/components/ui';
+import { colors } from '@/theme/theme';
 import { formatDateTime, formatProduct } from '@/features/inventory/utils';
 
 const requestedByColumn = {
@@ -14,11 +16,11 @@ const statusColumn = {
   title: 'Trạng thái',
   dataIndex: 'status',
   key: 'status',
-  render: (status) => {
-    if (status === 'PENDING') return <Tag color="gold">Chờ nhập</Tag>;
-    if (status === 'FULFILLED') return <Tag color="green">Đã nhập bổ sung</Tag>;
-    return <Tag color="red">Từ chối</Tag>;
-  },
+  render: (status) => (
+    <StatusTag tone={restockStatusTone(status)}>
+      {status === 'PENDING' ? 'Chờ nhập' : status === 'FULFILLED' ? 'Đã nhập bổ sung' : 'Từ chối'}
+    </StatusTag>
+  ),
 };
 
 // Mã lô đã nhập (nếu có) và ghi chú kết quả.
@@ -57,7 +59,7 @@ const buildManageColumns = ({ onFulfill, onReject }) => [
     render: (p) => (
       <div>
         <strong>{p?.name || '-'}</strong>
-        {p?.barcode && <div style={{ fontSize: 12, color: '#8c8c8c' }}>{p.barcode}</div>}
+        {p?.barcode && <div style={{ fontSize: 12, color: colors.textMuted }}>{p.barcode}</div>}
       </div>
     ),
   },

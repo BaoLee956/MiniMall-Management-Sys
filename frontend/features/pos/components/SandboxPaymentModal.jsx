@@ -1,6 +1,10 @@
 'use client';
 
-import { Alert, Button, Modal, Select } from 'antd';
+import { Alert, Button, Modal, Select, theme } from 'antd';
+import { formatVnd } from '@/components/ui';
+
+// Màu thương hiệu (bên thứ ba, ngoại lệ của design token): ngân hàng và MoMo.
+const brandColor = (method) => (method === 'BANKING' ? '#006837' : '#a50064');
 
 // Modal QR sandbox MoMo / Ngân hàng: QR, chọn host LAN và trạng thái phiên.
 export default function SandboxPaymentModal({
@@ -11,6 +15,7 @@ export default function SandboxPaymentModal({
   onChangeHost,
   onCancel,
 }) {
+  const { token } = theme.useToken();
   return (
     <Modal
       title={
@@ -35,10 +40,10 @@ export default function SandboxPaymentModal({
             <strong
               style={{
                 fontSize: 18,
-                color: momoSession.method === 'BANKING' ? '#006837' : '#a50064',
+                color: brandColor(momoSession.method),
               }}
             >
-              {Number(momoSession.amount || 0).toLocaleString('vi-VN')} đ
+              {formatVnd(momoSession.amount)}
             </strong>
           </p>
           {momoQrUrl && (
@@ -49,7 +54,7 @@ export default function SandboxPaymentModal({
               style={{
                 width: 220,
                 height: 220,
-                border: '1px solid #f0f0f0',
+                border: `1px solid ${token.colorBorderSecondary}`,
                 borderRadius: 8,
                 padding: 6,
               }}
@@ -59,7 +64,7 @@ export default function SandboxPaymentModal({
             Mã giao dịch: <code>{momoSession.ref}</code>
           </p>
           {momoSession.sandboxUrl && (
-            <p style={{ margin: '0 0 8px', fontSize: 11, color: '#666', wordBreak: 'break-all' }}>
+            <p style={{ margin: '0 0 8px', fontSize: 11, color: token.colorTextSecondary, wordBreak: 'break-all' }}>
               Link trên QR: <code>{momoSession.sandboxUrl}</code>
             </p>
           )}
@@ -94,7 +99,7 @@ export default function SandboxPaymentModal({
             <Alert
               type="info"
               showIcon
-              message="Đang chờ khách quét QR bằng điện thoại (cùng Wi-Fi) hoặc mở link xác nhận..."
+              title="Đang chờ khách quét QR bằng điện thoại (cùng Wi-Fi) hoặc mở link xác nhận..."
               style={{ margin: '10px 0', textAlign: 'left' }}
             />
           )}
@@ -102,7 +107,7 @@ export default function SandboxPaymentModal({
             <Alert
               type="error"
               showIcon
-              message="Khách đã từ chối giao dịch này."
+              title="Khách đã từ chối giao dịch này."
               style={{ margin: '10px 0', textAlign: 'left' }}
             />
           )}
@@ -110,7 +115,7 @@ export default function SandboxPaymentModal({
             <Alert
               type="warning"
               showIcon
-              message="Giao dịch đã hết hạn, vui lòng hủy và tạo mã mới."
+              title="Giao dịch đã hết hạn, vui lòng hủy và tạo mã mới."
               style={{ margin: '10px 0', textAlign: 'left' }}
             />
           )}
@@ -120,8 +125,8 @@ export default function SandboxPaymentModal({
               block
               onClick={() => window.open(momoSession.sandboxUrl, '_blank', 'noopener,noreferrer')}
               style={{
-                background: momoSession.method === 'BANKING' ? '#006837' : '#a50064',
-                borderColor: momoSession.method === 'BANKING' ? '#006837' : '#a50064',
+                background: brandColor(momoSession.method),
+                borderColor: brandColor(momoSession.method),
                 marginTop: 6,
               }}
             >

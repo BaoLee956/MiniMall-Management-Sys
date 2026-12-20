@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import User from '../../models/User.js';
+import User from '../../src/modules/user/user.model.js';
 
 export const DEFAULT_PASSWORD = '12345678';
 

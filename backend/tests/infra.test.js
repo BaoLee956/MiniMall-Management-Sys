@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { connectTestDb, closeTestDb } from './helpers/db.js';
-import User from '../models/User.js';
+import User from '../src/modules/user/user.model.js';
 
 beforeAll(connectTestDb);
 afterAll(closeTestDb);

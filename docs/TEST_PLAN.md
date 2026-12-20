@@ -188,4 +188,4 @@ Ngày 20/12/2026, nhánh `develop` sau v1.5 (M5).
 
 Các case này cần thiết bị thật hoặc thao tác tay; làm trước buổi demo.
 
-**Lỗi đã biết chưa sửa:** lỗi 6 (#23), xem [ADR 0005](adr/0005-tam-giu-loi-5-6.md). UC07 và UC08 đang chạy theo hành vi hiện tại. Lỗi 5 (#22) đã sửa sau lần chạy này; test mới ở `restock-auto-close.test.js`.
+**Lỗi đã biết, quyết định không sửa:** lỗi 6 (#23), xem [ADR 0005](adr/0005-tam-giu-loi-5-6.md). UC07 và UC08 chạy theo hành vi hiện tại. Lỗi 5 (#22) đã sửa sau lần chạy này; test mới ở `restock-auto-close.test.js`.

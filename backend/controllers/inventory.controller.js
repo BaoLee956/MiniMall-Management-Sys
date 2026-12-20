@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import Inventory from '../models/inventory.model.js';
 import InventoryLog from '../models/inventoryLog.model.js';
-import Product from '../models/product.model.js';
+import Product from '../src/modules/product/product.model.js';
 import RestockRequest from '../models/restockRequest.model.js';
 
 export const importInventory = async (req, res) => {

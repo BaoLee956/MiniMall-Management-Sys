@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import RestockRequest from '../models/restockRequest.model.js';
-import Product from '../models/product.model.js';
+import Product from '../src/modules/product/product.model.js';
 import Inventory from '../models/inventory.model.js';
 import InventoryLog from '../models/inventoryLog.model.js';
 

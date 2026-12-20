@@ -2,9 +2,9 @@ import mongoose from 'mongoose';
 import Order from '../models/order.model.js';
 import OrderDetail from '../models/orderDetail.model.js';
 import Inventory from '../models/inventory.model.js';
-import Product from '../models/product.model.js';
+import Product from '../src/modules/product/product.model.js';
 import PaymentSession from '../models/paymentSession.model.js';
-import Counter from '../models/counter.model.js';
+import Counter from '../src/shared/models/counter.model.js';
 
 const ALLOWED_PAYMENT_METHODS = ['CASH', 'BANKING', 'MOMO'];
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;

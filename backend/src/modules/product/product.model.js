@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { normalizeVietnamese } from '../src/shared/utils/text.js';
+import { normalizeVietnamese } from '../../shared/utils/text.js';
 
 const productSchema = new mongoose.Schema(
   {

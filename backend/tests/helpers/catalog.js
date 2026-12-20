@@ -1,5 +1,5 @@
 import request from 'supertest';
-import app from '../../app.js';
+import app from '../../src/app.js';
 import { authHeader } from './factory.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;

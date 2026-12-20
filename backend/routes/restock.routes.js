@@ -11,7 +11,7 @@ import {
   isCashier,
   isInventory,
   isAdminOrInventory,
-} from '../middleware/authMiddleware.js';
+} from '../src/core/middlewares/auth.js';
 
 const router = express.Router();
 

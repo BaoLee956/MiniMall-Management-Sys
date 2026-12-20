@@ -1,5 +1,5 @@
 import dotenv from 'dotenv';
-import { validateEnv } from './config/env.js';
+import { validateEnv } from './core/config/env.js';
 
 dotenv.config();
 
@@ -11,7 +11,7 @@ if (envErrors.length > 0) {
   process.exit(1);
 }
 
-const { default: connectDB } = await import('./config/db.js');
+const { default: connectDB } = await import('./core/db.js');
 const { default: app } = await import('./app.js');
 
 await connectDB();

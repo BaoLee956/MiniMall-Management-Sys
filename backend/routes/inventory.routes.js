@@ -9,7 +9,7 @@ import {
   updateMinStock,
   getInventoryLogs,
 } from '../controllers/inventory.controller.js';
-import { verifyToken, isInventory, isAdminOrInventory } from '../middleware/authMiddleware.js';
+import { verifyToken, isInventory, isAdminOrInventory } from '../src/core/middlewares/auth.js';
 
 const router = express.Router();
 

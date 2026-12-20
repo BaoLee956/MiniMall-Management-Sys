@@ -1,5 +1,5 @@
 import request from 'supertest';
-import app from '../app.js';
+import app from '../src/app.js';
 import User from '../models/User.js';
 import { connectTestDb, clearTestDb, closeTestDb } from './helpers/db.js';
 import { createUser, authHeader, DEFAULT_PASSWORD } from './helpers/factory.js';

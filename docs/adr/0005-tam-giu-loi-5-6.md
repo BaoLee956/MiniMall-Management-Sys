@@ -1,6 +1,6 @@
 # ADR 0005: Tạm giữ lỗi 5 và 6 chờ chọn phương án
 
-- Trạng thái: Lỗi 5 **đã chốt phương án (a)**, đã sửa (#22). Lỗi 6 **đang chờ** (#23). Milestone M6.
+- Trạng thái: Đã chốt. Lỗi 5 sửa theo phương án (a) (#22). Lỗi 6 **không sửa** (#23). Milestone M6.
 - Ngày: 20/12/2026
 
 ## Bối cảnh
@@ -22,7 +22,10 @@
 - Tạo lô, ghi thẻ kho và đóng đề xuất chạy trong một transaction.
 - Test: `backend/tests/restock-auto-close.test.js`.
 
-Lỗi 6 vẫn giữ nguyên như dưới đây.
+**Cập nhật 20/12/2026:** nhóm quyết định **không sửa lỗi 6** trong phạm vi đồ án.
+- Không thêm dòng BÁN/HOÀN vào thẻ kho, không đổi luồng hủy đơn.
+- Lý do: không làm sai tiền hay tồn khả dụng khi bán; chủ yếu ảnh hưởng tính đầy đủ của thẻ kho và một tình huống hiếm (hủy đơn sau khi lô gốc đã bị xuất hủy).
+- Issue #23 đóng với lý do "not planned"; có thể mở lại nếu cần.
 
 **Quyết định ban đầu:**
 
@@ -33,4 +36,5 @@ Lỗi 6 vẫn giữ nguyên như dưới đây.
 
 ## Hệ quả
 
-- Trong lúc chờ, KPI "thời gian đáp ứng đề xuất" có thể thấp hơn thực tế, và thẻ kho không phản ánh các dòng bán/hoàn. Hai điểm này cần nêu rõ khi demo.
+- Lỗi 5 đã hết: KPI "thời gian đáp ứng đề xuất" phản ánh đúng lúc hàng về đủ.
+- Lỗi 6 còn: thẻ kho không phản ánh các dòng bán/hoàn, nên cộng trừ trên thẻ kho không khớp tồn thực tế; hủy đơn có thể cộng hàng lại vào lô đã hết hạn hoặc xuất hủy. Cần nêu rõ khi demo.

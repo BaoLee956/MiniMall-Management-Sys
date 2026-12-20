@@ -208,7 +208,7 @@ flowchart LR
   2. **Xuất hủy lô hàng (`POST /api/inventory/batches/:id/dispose`):** Kiểm kho chọn lô hết hạn hoặc hư hỏng, nhập số lượng xuất hủy và lý do (`>= 3` ký tự); hệ thống giảm tồn và ghi log `DISPOSE`.
   3. **Thẻ kho (`GET /api/inventory/logs`):** Tra cứu toàn bộ lịch sử biến động (`IMPORT`, `ADJUST`, `DISPOSE`), số lượng trước/sau và nhân viên thực hiện.
 * **Ràng buộc:** Kiểm kê và xuất hủy cập nhật theo chênh lệch trong cùng transaction với thẻ kho, nên không ghi đè phần đã bán nếu có đơn bán xen giữa (đã sửa ở lỗi 4, #9). Xuất hủy quá số còn lại trả `400`.
-  > **Lỗi đã biết (lỗi 6, #23):** bán hàng và hủy đơn chưa ghi dòng thẻ kho, nên thẻ kho chưa phản ánh đủ biến động. Hủy đơn hiện cộng lại vào lô gốc kể cả lô đã hết hạn/xuất hủy. Đang chờ chọn phương án, xem mục 5.
+  > **Lỗi đã biết (lỗi 6, #23):** bán hàng và hủy đơn chưa ghi dòng thẻ kho, nên thẻ kho chưa phản ánh đủ biến động. Hủy đơn hiện cộng lại vào lô gốc kể cả lô đã hết hạn/xuất hủy. Nhóm quyết định **không sửa** trong phạm vi đồ án, xem mục 5.
 
 ---
 
@@ -237,14 +237,14 @@ flowchart LR
 
 ---
 
-## 5. Lỗi đã biết đang chờ quyết định
+## 5. Lỗi đã biết và quyết định
 
-Hai lỗi dưới đây phải đổi luồng nghiệp vụ mới sửa được, nên chỉ sửa sau khi nhóm chọn phương án. Chi tiết: [ADR 0005](adr/0005-tam-giu-loi-5-6.md); kết quả rà soát đầy đủ: [AUDIT.md](AUDIT.md).
+Hai lỗi dưới đây phải đổi luồng nghiệp vụ mới sửa được, nên chỉ xử lý sau khi nhóm quyết định. Chi tiết: [ADR 0005](adr/0005-tam-giu-loi-5-6.md); kết quả rà soát đầy đủ: [AUDIT.md](AUDIT.md).
 
 | Lỗi | Ảnh hưởng UC | Phương án (a) | Phương án (b) | Trạng thái |
 |---|---|---|---|---|
 | Lỗi 5 (#22): nhập lô tự đóng mọi đề xuất `PENDING` của sản phẩm, bất kể số lượng | UC04, UC10 (KPI thời gian đáp ứng) | Chỉ tự đóng khi số lượng nhập ≥ số lượng đề xuất | Không tự đóng; chỉ nhắc, phải bấm "Nhập hàng ngay" | **Đã chọn (a), đã sửa** |
-| Lỗi 6 (#23): thẻ kho thiếu dòng BÁN / HOÀN; hủy đơn cộng vào lô đã hết hạn/xuất hủy | UC07, UC08 | Vẫn cho hủy: hoàn về lô gốc rồi tự ghi xuất hủy, tồn khả dụng không tăng | Chặn hủy đơn đó | Đang chờ chọn |
+| Lỗi 6 (#23): thẻ kho thiếu dòng BÁN / HOÀN; hủy đơn cộng vào lô đã hết hạn/xuất hủy | UC07, UC08 | Vẫn cho hủy: hoàn về lô gốc rồi tự ghi xuất hủy, tồn khả dụng không tăng | Chặn hủy đơn đó | **Không sửa**: chấp nhận là giới hạn đã biết |
 
 ## 6. Phạm vi Ngoài & Hướng phát triển Tương lai (Out of Scope)
 

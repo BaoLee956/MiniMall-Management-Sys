@@ -27,6 +27,7 @@ import InventoryTab from '@/features/admin/components/InventoryTab';
 import CategoriesTab from '@/features/admin/components/CategoriesTab';
 import ChangePasswordModal from '@/features/auth/components/ChangePasswordModal';
 import BarcodeLabelModal from '@/features/admin/components/BarcodeLabelModal';
+import { colors } from '@/theme/theme';
 
 const { Sider, Header, Content } = Layout;
 const { Title } = Typography;
@@ -394,7 +395,7 @@ export default function AdminScreen({ username, onLogout }) {
         onClose={() => setMobileMenuOpen(false)}
         width={230}
         closable={false}
-        styles={{ body: { padding: 0, background: '#001529' } }}
+        styles={{ body: { padding: 0, background: colors.primaryDark } }}
       >
         <div
           style={{

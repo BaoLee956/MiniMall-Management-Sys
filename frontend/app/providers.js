@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import { message } from 'antd';
+import { ConfigProvider, message } from 'antd';
+import { baseTheme } from '@/theme/theme';
 import { setSessionExpiredHandler } from '@/lib/api';
 import { clearSession } from '@/features/auth/session';
 
@@ -23,9 +24,9 @@ export default function Providers({ children }) {
   );
 
   return (
-    <>
+    <ConfigProvider theme={baseTheme}>
       {contextHolder}
       {children}
-    </>
+    </ConfigProvider>
   );
 }

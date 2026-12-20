@@ -1,6 +1,7 @@
 'use client';
 
 import { Badge, Drawer, Layout, Menu } from 'antd';
+import { colors } from '@/theme/theme';
 
 const { Sider } = Layout;
 
@@ -81,7 +82,7 @@ export default function InventoryNav({
         onClose={onMobileMenuClose}
         width={245}
         closable={false}
-        styles={{ body: { padding: 0, background: '#001529' } }}
+        styles={{ body: { padding: 0, background: colors.primaryDark } }}
       >
         <div style={{ ...brandStyle, fontSize: 16 }}>MiniMall Kiểm Kho</div>
         <Menu

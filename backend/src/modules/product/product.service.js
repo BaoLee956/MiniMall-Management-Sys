@@ -1,6 +1,6 @@
 import Product from './product.model.js';
 import Category from '../category/category.model.js';
-import Inventory from '../../../models/inventory.model.js';
+import { availableStockByProduct } from '../inventory/inventory.service.js';
 import { AppError } from '../../core/errors.js';
 import { escapeRegex, exactNameRegex, normalizeVietnamese } from '../../shared/utils/text.js';
 import { generateUniqueEan13 } from './barcode.js';
@@ -16,22 +16,6 @@ const ensureCategoryExists = async (categoryId) => {
   if (!(await Category.exists({ _id: categoryId }))) {
     throw new AppError(404, 'Danh mục không tồn tại');
   }
-};
-
-// Tồn khả dụng của từng sản phẩm: tổng các lô còn hàng và chưa hết hạn.
-export const availableStockByProduct = async (productIds) => {
-  const now = new Date();
-  const rows = await Inventory.aggregate([
-    {
-      $match: {
-        productId: { $in: productIds },
-        quantity: { $gt: 0 },
-        $or: [{ expirationDate: null }, { expirationDate: { $gt: now } }],
-      },
-    },
-    { $group: { _id: '$productId', totalStock: { $sum: '$quantity' } } },
-  ]);
-  return new Map(rows.map((row) => [row._id.toString(), row.totalStock]));
 };
 
 const buildListFilter = ({ categoryId, search, barcode, includeInactive }) => {

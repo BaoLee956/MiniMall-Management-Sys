@@ -4,10 +4,10 @@ import authRoutes from './modules/auth/auth.routes.js';
 import userRoutes from './modules/user/user.routes.js';
 import categoryRoutes from './modules/category/category.routes.js';
 import productRoutes from './modules/product/product.routes.js';
-import inventoryRoutes from '../routes/inventory.routes.js';
+import inventoryRoutes from './modules/inventory/inventory.routes.js';
 import orderRoutes from '../routes/order.routes.js';
 import paymentRoutes from '../routes/payment.routes.js';
-import restockRoutes from '../routes/restock.routes.js';
+import restockRoutes from './modules/restock/restock.routes.js';
 import { errorHandler, notFoundHandler } from './core/errors.js';
 
 // Express app không kết nối DB và không listen, để test có thể import trực tiếp.

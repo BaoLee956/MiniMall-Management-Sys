@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
-import app from '../app.js';
-import { validateEnv } from '../config/env.js';
+import app from '../src/app.js';
+import { validateEnv } from '../src/core/config/env.js';
 import { connectTestDb, closeTestDb } from './helpers/db.js';
 import { createUser } from './helpers/factory.js';
 
@@ -24,7 +24,7 @@ describe('validateEnv', () => {
 
 test('server.js dừng với mã lỗi khi thiếu JWT_SECRET', () => {
   const env = { ...process.env, MONGODB_URI: 'mongodb://127.0.0.1:1/none', JWT_SECRET: '' };
-  const result = spawnSync(process.execPath, ['server.js'], { env, encoding: 'utf8', timeout: 20000 });
+  const result = spawnSync(process.execPath, ['src/server.js'], { env, encoding: 'utf8', timeout: 20000 });
 
   expect(result.status).toBe(1);
   expect(result.stderr).toContain('JWT_SECRET');

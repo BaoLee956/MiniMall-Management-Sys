@@ -7,7 +7,7 @@ import {
   sandboxPay,
   sandboxDecline,
 } from '../controllers/payment.controller.js';
-import { verifyToken, isCashier } from '../middleware/authMiddleware.js';
+import { verifyToken, isCashier } from '../src/core/middlewares/auth.js';
 
 const router = express.Router();
 

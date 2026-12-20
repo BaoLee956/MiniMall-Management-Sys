@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
-import { getJwtSecret } from '../config/env.js';
+import { getJwtSecret } from '../src/core/config/env.js';
 
 const ALLOWED_CREATE_ROLES = ['Cashier', 'Inventory'];
 

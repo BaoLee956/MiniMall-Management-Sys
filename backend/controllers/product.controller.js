@@ -1,8 +1,8 @@
 import Product from '../models/product.model.js';
 import Category from '../models/category.model.js';
 import Inventory from '../models/inventory.model.js';
-import { generateUniqueEan13 } from '../utils/barcode.js';
-import { normalizeVietnamese } from '../utils/text.js';
+import { generateUniqueEan13 } from '../src/shared/utils/barcode.js';
+import { normalizeVietnamese } from '../src/shared/utils/text.js';
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

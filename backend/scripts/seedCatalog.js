@@ -5,7 +5,7 @@ import Product from '../models/product.model.js';
 import Inventory from '../models/inventory.model.js';
 import Order from '../models/order.model.js';
 import OrderDetail from '../models/orderDetail.model.js';
-import { calcEan13CheckDigit } from '../utils/barcode.js';
+import { calcEan13CheckDigit } from '../src/shared/utils/barcode.js';
 
 dotenv.config();
 

@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import request from 'supertest';
-import app from '../app.js';
+import app from '../src/app.js';
 import Inventory from '../models/inventory.model.js';
 import InventoryLog from '../models/inventoryLog.model.js';
 import { connectTestDb, clearTestDb, closeTestDb } from './helpers/db.js';

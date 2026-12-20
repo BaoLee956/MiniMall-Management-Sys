@@ -6,7 +6,7 @@ import {
   getOrderById,
   cancelOrder,
 } from '../controllers/order.controller.js';
-import { verifyToken, isAdmin, isCashier, isCashierOrAdmin } from '../middleware/authMiddleware.js';
+import { verifyToken, isAdmin, isCashier, isCashierOrAdmin } from '../src/core/middlewares/auth.js';
 
 const router = express.Router();
 

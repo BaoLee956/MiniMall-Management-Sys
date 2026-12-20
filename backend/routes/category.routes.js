@@ -1,6 +1,6 @@
 import express from 'express';
 import { getAllCategories, createCategory } from '../controllers/category.controller.js';
-import { verifyToken, isAdmin } from '../middleware/authMiddleware.js';
+import { verifyToken, isAdmin } from '../src/core/middlewares/auth.js';
 
 const router = express.Router();
 

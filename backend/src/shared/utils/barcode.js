@@ -1,4 +1,4 @@
-import Counter from '../models/counter.model.js';
+import Counter from '../../../models/counter.model.js';
 
 export const calcEan13CheckDigit = (base12) => {
   let sum = 0;

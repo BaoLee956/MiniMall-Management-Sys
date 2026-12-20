@@ -1,5 +1,5 @@
 import request from 'supertest';
-import app from '../app.js';
+import app from '../src/app.js';
 import { connectTestDb, clearTestDb, closeTestDb } from './helpers/db.js';
 import { createUser, authHeader } from './helpers/factory.js';
 import { createProductViaApi, importBatch } from './helpers/catalog.js';

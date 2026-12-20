@@ -1,6 +1,6 @@
 import express from 'express';
 import { register, login, changePassword } from '../controllers/authController.js';
-import { verifyToken, isAdmin, loginRateLimiter } from '../middleware/authMiddleware.js';
+import { verifyToken, isAdmin, loginRateLimiter } from '../src/core/middlewares/auth.js';
 
 const router = express.Router();
 

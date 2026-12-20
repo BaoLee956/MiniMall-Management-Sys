@@ -1,6 +1,7 @@
 'use client';
 
 import { Badge, Button, Tag } from 'antd';
+import { colors } from '@/theme/theme';
 
 // Thanh tiêu đề: tên quầy, thu ngân và các nút chức năng.
 export default function PosHeader({
@@ -16,7 +17,7 @@ export default function PosHeader({
     <div
       style={{
         minHeight: 54,
-        background: '#001529',
+        background: colors.primaryDark,
         color: '#fff',
         padding: isMobile ? '8px 12px' : '8px 20px',
         display: 'flex',

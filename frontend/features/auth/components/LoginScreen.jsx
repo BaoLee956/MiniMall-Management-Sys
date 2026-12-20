@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Card, Form, Input, Button, Typography, message } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
 import { saveSession } from '@/features/auth/session';
+import { colors } from '@/theme/theme';
 
 const { Title } = Typography;
 
@@ -43,7 +44,7 @@ export default function LoginScreen() {
           alignItems: 'center',
           minHeight: '100vh',
           padding: 16,
-          background: '#f0f2f5',
+          background: colors.pageBg,
           boxSizing: 'border-box',
         }}
       >

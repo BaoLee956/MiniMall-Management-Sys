@@ -20,8 +20,8 @@ import {
 } from 'antd';
 import { apiRequest, notifyApiError } from '@/lib/api';
 import { useApiData, useAsync } from '@/lib/useAsync';
-import ChangePasswordModal from '@/components/ChangePasswordModal';
-import CameraScannerModal from '@/components/CameraScannerModal';
+import ChangePasswordModal from '@/features/auth/components/ChangePasswordModal';
+import CameraScannerModal from '@/features/pos/components/CameraScannerModal';
 
 const CART_STORAGE_KEY = 'minipos_cart';
 const VIETQR_STORAGE_KEY = 'minipos_vietqr_config';

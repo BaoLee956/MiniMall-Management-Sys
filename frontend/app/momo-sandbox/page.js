@@ -1,48 +1,55 @@
 'use client';
 
-import React, { Suspense, useEffect, useState, useCallback } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Card, Input, Button, Tag, Alert, Spin, Typography } from 'antd';
-import { getApiBase } from '@/lib/api';
+import { apiRequest } from '@/lib/api';
+import { useAsync } from '@/lib/useAsync';
+
+// Trang mở từ điện thoại khách: không đăng nhập (auth: false).
+const sandboxRequest = (ref, action = '', options = {}) =>
+  apiRequest(`/payments/sandbox/${encodeURIComponent(ref)}${action}`, { ...options, auth: false });
+
+// Mất mạng thì dùng thông báo riêng của trang, còn lại dùng thông báo từ máy chủ.
+const errorText = (error, fallback, networkText) =>
+  error?.status === 0 ? networkText : error?.message || fallback;
 
 const { Title, Text } = Typography;
 
 function MomoSandboxContent() {
   const searchParams = useSearchParams();
   const ref = searchParams.get('ref') || '';
-  const [session, setSession] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [otp, setOtp] = useState('123456');
-  const [feedback, setFeedback] = useState(null);
+  const [actionFeedback, setFeedback] = useState(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
-  const loadSession = useCallback(async () => {
-    if (!ref) {
-      setLoading(false);
-      setFeedback({ type: 'error', text: 'Thiếu mã giao dịch (?ref=...)' });
-      return;
-    }
-    setLoading(true);
-    try {
-      const response = await fetch(`${getApiBase()}/payments/sandbox/${encodeURIComponent(ref)}`);
-      const result = await response.json();
-      if (response.ok && result.success) {
-        setSession(result.data);
-        setFeedback(null);
-      } else {
-        setFeedback({ type: 'error', text: result.message || 'Không tìm thấy giao dịch' });
-      }
-    } catch {
-      setFeedback({ type: 'error', text: 'Không thể kết nối tới máy chủ MiniPOS' });
-    } finally {
-      setLoading(false);
-    }
-  }, [ref]);
+  const {
+    data: session,
+    loading,
+    error: loadError,
+    reload: loadSession,
+    setData: setSession,
+  } = useAsync(
+    async (signal) => {
+      const result = await sandboxRequest(ref, '', { signal });
+      // Tải lại thành công thì bỏ thông báo cũ, giao diện hiển thị theo trạng thái mới.
+      setFeedback(null);
+      return result.data;
+    },
+    [ref],
+    { enabled: Boolean(ref), initialData: null }
+  );
 
-  useEffect(() => {
-    loadSession();
-  }, [loadSession]);
+  let feedback = actionFeedback;
+  if (!ref) {
+    feedback = { type: 'error', text: 'Thiếu mã giao dịch (?ref=...)' };
+  } else if (!feedback && loadError) {
+    feedback = {
+      type: 'error',
+      text: errorText(loadError, 'Không tìm thấy giao dịch', 'Không thể kết nối tới máy chủ MiniPOS'),
+    };
+  }
 
   useEffect(() => {
     if (!session?.expiresAt) return;
@@ -62,37 +69,29 @@ function MomoSandboxContent() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const response = await fetch(
-        `${getApiBase()}/payments/sandbox/${encodeURIComponent(ref)}/pay`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            otp,
-            ...(simulateMode ? { simulate: simulateMode } : {}),
-          }),
-        }
-      );
-      const result = await response.json();
-      if (response.ok && result.success) {
-        setSession((prev) => ({
-          ...prev,
-          status: result.data.status,
-          paidAt: result.data.paidAt,
-          transId: result.data.transId,
-        }));
-        setFeedback({
-          type: 'success',
-          text: 'Thanh toán thành công! Quầy thu ngân đang tự động hoàn tất đơn.',
-        });
-      } else {
-        setFeedback({ type: 'error', text: result.message || 'Thanh toán thất bại' });
-        if (result.message && /hết hạn|hủy|trước đó/i.test(result.message)) {
-          loadSession();
-        }
+      const result = await sandboxRequest(ref, '/pay', {
+        method: 'POST',
+        body: { otp, ...(simulateMode ? { simulate: simulateMode } : {}) },
+      });
+      setSession((prev) => ({
+        ...prev,
+        status: result.data.status,
+        paidAt: result.data.paidAt,
+        transId: result.data.transId,
+      }));
+      setFeedback({
+        type: 'success',
+        text: 'Thanh toán thành công! Quầy thu ngân đang tự động hoàn tất đơn.',
+      });
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        text: errorText(error, 'Thanh toán thất bại', 'Lỗi kết nối máy chủ khi thanh toán'),
+      });
+      // Giao dịch đã đổi trạng thái (hết hạn, bị hủy, đã trả) thì tải lại để hiển thị đúng.
+      if (error?.status && /hết hạn|hủy|trước đó/i.test(error.message)) {
+        loadSession();
       }
-    } catch {
-      setFeedback({ type: 'error', text: 'Lỗi kết nối máy chủ khi thanh toán' });
     } finally {
       setSubmitting(false);
     }
@@ -102,22 +101,14 @@ function MomoSandboxContent() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const response = await fetch(
-        `${getApiBase()}/payments/sandbox/${encodeURIComponent(ref)}/decline`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-        }
-      );
-      const result = await response.json();
-      if (response.ok && result.success) {
-        setSession((prev) => ({ ...prev, status: 'CANCELLED' }));
-        setFeedback({ type: 'warning', text: 'Bạn đã từ chối giao dịch này.' });
-      } else {
-        setFeedback({ type: 'error', text: result.message || 'Không thể từ chối giao dịch' });
-      }
-    } catch {
-      setFeedback({ type: 'error', text: 'Lỗi kết nối máy chủ' });
+      await sandboxRequest(ref, '/decline', { method: 'POST' });
+      setSession((prev) => ({ ...prev, status: 'CANCELLED' }));
+      setFeedback({ type: 'warning', text: 'Bạn đã từ chối giao dịch này.' });
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        text: errorText(error, 'Không thể từ chối giao dịch', 'Lỗi kết nối máy chủ'),
+      });
     } finally {
       setSubmitting(false);
     }

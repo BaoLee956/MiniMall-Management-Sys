@@ -1,75 +1,18 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { message } from 'antd';
-import LoginScreen from '@/components/LoginScreen';
-import AdminScreen from '@/components/AdminScreen';
-import PosScreen from '@/components/PosScreen';
-import InventoryScreen from '@/components/InventoryScreen';
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useSession } from '@/features/auth/session';
+import { homeFor } from '@/features/auth/roles';
 
+// Trang gốc chỉ điều hướng: đã đăng nhập thì về màn của vai trò, chưa thì về /login.
 export default function Home() {
-  const [userRole, setUserRole] = useState(null);
-  const [username, setUsername] = useState('');
-  const [messageApi, contextHolder] = message.useMessage();
+  const session = useSession();
+  const router = useRouter();
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    const role = localStorage.getItem('role');
-    const savedUsername = localStorage.getItem('username') || '';
-    if (token && role) {
-      setUserRole(role);
-      setUsername(savedUsername);
-    }
-  }, []);
+    if (session !== undefined) router.replace(homeFor(session));
+  }, [session, router]);
 
-  const handleLoginSuccess = (role, name) => {
-    setUserRole(role);
-    setUsername(name || '');
-  };
-
-  const handleLogout = useCallback(() => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('role');
-    localStorage.removeItem('username');
-    sessionStorage.removeItem('minipos_cart');
-    setUserRole(null);
-    setUsername('');
-  }, []);
-
-  const handleUnauthorized = useCallback(() => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('role');
-    localStorage.removeItem('username');
-    setUserRole(null);
-    setUsername('');
-    messageApi.warning('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!');
-  }, [messageApi]);
-
-  return (
-    <>
-      {contextHolder}
-      {userRole === null && <LoginScreen onLoginSuccess={handleLoginSuccess} />}
-      {userRole === 'Admin' && (
-        <AdminScreen
-          username={username}
-          onLogout={handleLogout}
-          onUnauthorized={handleUnauthorized}
-        />
-      )}
-      {userRole === 'Cashier' && (
-        <PosScreen
-          username={username}
-          onLogout={handleLogout}
-          onUnauthorized={handleUnauthorized}
-        />
-      )}
-      {userRole === 'Inventory' && (
-        <InventoryScreen
-          username={username}
-          onLogout={handleLogout}
-          onUnauthorized={handleUnauthorized}
-        />
-      )}
-    </>
-  );
+  return null;
 }

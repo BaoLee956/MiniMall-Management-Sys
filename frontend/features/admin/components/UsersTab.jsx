@@ -1,0 +1,262 @@
+'use client';
+
+import React, { useState } from 'react';
+import {
+  Table,
+  Button,
+  Modal,
+  Form,
+  Input,
+  Select,
+  Tag,
+  Space,
+  message,
+} from 'antd';
+import { apiRequest, notifyApiError } from '@/lib/api';
+import { useApiData } from '@/lib/useAsync';
+
+export default function UsersTab() {
+  const [createOpen, setCreateOpen] = useState(false);
+  const [resetUser, setResetUser] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [createForm] = Form.useForm();
+  const [resetForm] = Form.useForm();
+  const [messageApi, contextHolder] = message.useMessage();
+
+  const {
+    data: users,
+    loading,
+    reload: fetchUsers,
+  } = useApiData('/users', {
+    messageApi,
+    errorMessage: 'Không thể lấy danh sách nhân viên',
+    initialData: [],
+  });
+
+  const handleCreateUser = async (values) => {
+    setSubmitting(true);
+    try {
+      const result = await apiRequest('/auth/register', {
+        method: 'POST',
+        body: { username: values.username.trim(), password: values.password, role: values.role },
+      });
+      messageApi.success(result.message || 'Tạo tài khoản nhân viên thành công');
+      setCreateOpen(false);
+      createForm.resetFields();
+      fetchUsers();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể tạo tài khoản');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePatchUser = async (userId, payload) => {
+    try {
+      const result = await apiRequest(`/users/${userId}`, { method: 'PATCH', body: payload });
+      messageApi.success(result.message || 'Cập nhật nhân viên thành công');
+      fetchUsers();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Cập nhật thất bại');
+    }
+  };
+
+  const handleResetPassword = async (values) => {
+    if (!resetUser) return;
+    setSubmitting(true);
+    try {
+      const result = await apiRequest(`/users/${resetUser._id}/reset-password`, { method: 'POST', body: { newPassword: values.newPassword } });
+      messageApi.success(result.message || 'Đặt lại mật khẩu thành công');
+      setResetUser(null);
+      resetForm.resetFields();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Đặt lại mật khẩu thất bại');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const columns = [
+    {
+      title: 'Tên đăng nhập',
+      dataIndex: 'username',
+      key: 'username',
+      render: (text) => <strong>{text}</strong>,
+    },
+    {
+      title: 'Vai trò',
+      dataIndex: 'role',
+      key: 'role',
+      render: (role) => {
+        if (role === 'Admin') return <Tag color="blue">Admin</Tag>;
+        if (role === 'Inventory') return <Tag color="purple">Kiểm kho</Tag>;
+        return <Tag color="cyan">Thu ngân</Tag>;
+      },
+    },
+    {
+      title: 'Trạng thái',
+      dataIndex: 'isActive',
+      key: 'isActive',
+      render: (isActive) => (
+        <Tag color={isActive ? 'green' : 'red'}>
+          {isActive ? 'Hoạt động' : 'Đã khóa'}
+        </Tag>
+      ),
+    },
+    {
+      title: 'Ngày tạo',
+      dataIndex: 'createdAt',
+      key: 'createdAt',
+      render: (val) => (val ? new Date(val).toLocaleString('vi-VN') : '-'),
+    },
+    {
+      title: 'Hành động',
+      key: 'actions',
+      render: (_, record) => {
+        if (record.role === 'Admin') {
+          return <Tag color="gold">Admin duy nhất (cố định)</Tag>;
+        }
+        return (
+          <Space size="small" wrap>
+            <Button
+              size="small"
+              danger={record.isActive}
+              onClick={() => handlePatchUser(record._id, { isActive: !record.isActive })}
+            >
+              {record.isActive ? 'Khóa' : 'Mở khóa'}
+            </Button>
+            <Button
+              size="small"
+              onClick={() => {
+                resetForm.resetFields();
+                setResetUser(record);
+              }}
+            >
+              Đặt lại mật khẩu
+            </Button>
+          </Space>
+        );
+      },
+    },
+  ];
+
+  return (
+    <div>
+      {contextHolder}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
+        <Button type="primary" onClick={() => setCreateOpen(true)}>
+          Tạo nhân viên mới
+        </Button>
+      </div>
+
+      <Table
+        rowKey="_id"
+        columns={columns}
+        dataSource={users}
+        loading={loading}
+        scroll={{ x: 'max-content' }}
+        pagination={{ pageSize: 8 }}
+        bordered
+      />
+
+      <Modal
+        title="Tạo tài khoản nhân viên"
+        open={createOpen}
+        onCancel={() => {
+          setCreateOpen(false);
+          createForm.resetFields();
+        }}
+        footer={null}
+        destroyOnHidden
+      >
+        <Form
+          form={createForm}
+          layout="vertical"
+          onFinish={handleCreateUser}
+          initialValues={{ role: 'Cashier' }}
+          style={{ marginTop: 12 }}
+        >
+          <Form.Item
+            name="username"
+            label="Tên đăng nhập"
+            rules={[{ required: true, message: 'Vui lòng nhập tên đăng nhập!' }]}
+          >
+            <Input placeholder="Nhập tên đăng nhập" />
+          </Form.Item>
+          <Form.Item
+            name="password"
+            label="Mật khẩu"
+            rules={[{ required: true, message: 'Vui lòng nhập mật khẩu!' }]}
+          >
+            <Input.Password placeholder="Nhập mật khẩu" />
+          </Form.Item>
+          <Form.Item
+            name="role"
+            label="Vai trò (cố định sau khi tạo)"
+            rules={[{ required: true, message: 'Vui lòng chọn vai trò!' }]}
+          >
+            <Select>
+              <Select.Option value="Cashier">Thu ngân (Cashier)</Select.Option>
+              <Select.Option value="Inventory">Kiểm kho (Inventory)</Select.Option>
+            </Select>
+          </Form.Item>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Button
+              onClick={() => {
+                setCreateOpen(false);
+                createForm.resetFields();
+              }}
+            >
+              Hủy
+            </Button>
+            <Button type="primary" htmlType="submit" loading={submitting}>
+              Tạo tài khoản
+            </Button>
+          </div>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={resetUser ? `Đặt lại mật khẩu: ${resetUser.username}` : 'Đặt lại mật khẩu'}
+        open={Boolean(resetUser)}
+        onCancel={() => {
+          setResetUser(null);
+          resetForm.resetFields();
+        }}
+        footer={null}
+        destroyOnHidden
+      >
+        <Form
+          form={resetForm}
+          layout="vertical"
+          onFinish={handleResetPassword}
+          style={{ marginTop: 12 }}
+        >
+          <Form.Item
+            name="newPassword"
+            label="Mật khẩu mới"
+            rules={[
+              { required: true, message: 'Vui lòng nhập mật khẩu mới!' },
+              { min: 8, message: 'Mật khẩu mới phải có ít nhất 8 ký tự!' },
+            ]}
+          >
+            <Input.Password placeholder="Nhập mật khẩu mới (tối thiểu 8 ký tự)" />
+          </Form.Item>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Button
+              onClick={() => {
+                setResetUser(null);
+                resetForm.resetFields();
+              }}
+            >
+              Hủy
+            </Button>
+            <Button type="primary" htmlType="submit" loading={submitting}>
+              Xác nhận đặt lại
+            </Button>
+          </div>
+        </Form>
+      </Modal>
+    </div>
+  );
+}

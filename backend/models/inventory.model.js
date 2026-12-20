@@ -35,6 +35,8 @@ const inventorySchema = new mongoose.Schema(
 );
 
 inventorySchema.index({ productId: 1, expirationDate: 1 });
+// Mã lô là duy nhất trong phạm vi một sản phẩm.
+inventorySchema.index({ productId: 1, batchCode: 1 }, { unique: true, name: 'uniq_batch_per_product' });
 
 const Inventory = mongoose.model('Inventory', inventorySchema);
 

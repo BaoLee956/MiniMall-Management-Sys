@@ -2,10 +2,10 @@
   "name": "minipos-backend",
   "version": "1.0.0",
   "type": "module",
-  "main": "server.js",
+  "main": "src/server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
     "seed:admin": "node scripts/seedAdmin.js",
     "seed:staff": "node scripts/seedStaff.js",
     "seed:catalog": "node scripts/seedCatalog.js",
@@ -19,7 +19,8 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.9.5"
+    "mongoose": "^8.9.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "mongodb-memory-server": "^12.1.0",

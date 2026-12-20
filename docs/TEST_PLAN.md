@@ -80,6 +80,7 @@ Kiểm thử theo từng use case trong [`USE_CASES.md`](USE_CASES.md). Mỗi ca
 | UC04-05 | Dữ liệu đầu vào | Số lượng dạng chuỗi số; không có hạn dùng; sản phẩm không tồn tại | Nhận / lưu null / 404 | API `inventory-validation.test.js` |
 | UC04-06 | Danh sách FEFO | Mở mục Cảnh báo FEFO | Lô hết hạn tô đỏ, sắp hết hạn ≤ 7 ngày tô vàng | E2E (kho: so khớp cấu trúc); TC (màu) |
 | UC04-07 | Admin chỉ xem | Admin mở `/admin/inventory` | Đủ bảng, không có nút thao tác | E2E (kho) |
+| UC04-08 | Nhập lô khi có đề xuất đang chờ (lỗi 5) | Đề xuất 50; nhập 1 / nhập 50 / nhập thiếu rồi nhập đủ; nhập trùng mã lô | Vẫn PENDING / FULFILLED gắn lô vừa nhập / đóng ở lần nhập đủ / không ghi gì (transaction) | API `restock-auto-close.test.js` |
 
 ### UC05: Bán hàng tại quầy
 
@@ -187,4 +188,4 @@ Ngày 20/12/2026, nhánh `develop` sau v1.5 (M5).
 
 Các case này cần thiết bị thật hoặc thao tác tay; làm trước buổi demo.
 
-**Lỗi đã biết chưa sửa:** lỗi 5 (#22) và lỗi 6 (#23), xem [ADR 0005](adr/0005-tam-giu-loi-5-6.md). UC04 và UC08 đang chạy theo hành vi hiện tại.
+**Lỗi đã biết, quyết định không sửa:** lỗi 6 (#23), xem [ADR 0005](adr/0005-tam-giu-loi-5-6.md). UC07 và UC08 chạy theo hành vi hiện tại. Lỗi 5 (#22) đã sửa sau lần chạy này; test mới ở `restock-auto-close.test.js`.

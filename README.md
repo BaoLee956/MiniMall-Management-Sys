@@ -1,5 +1,7 @@
 # MiniMall Management System (MiniPOS)
 
+[![CI](https://github.com/BaoLee956/MiniMall-Management-Sys/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/BaoLee956/MiniMall-Management-Sys/actions/workflows/ci.yml)
+
 Hệ thống quản lý bán hàng và kho cho cửa hàng tiện lợi MiniMall, phân tách 3 vai trò chuyên biệt (**Admin**, **Thu ngân**, **Kiểm kho**) với giao diện **responsive** trên Desktop, Tablet và Mobile:
 - **Backend:** Node.js (ES Modules), Express 4, Mongoose 8 (MongoDB Atlas Replica Set cho Transaction ACID), JWT Authentication & `bcryptjs`.
 - **Frontend:** Next.js 16 (App Router), React 19, Ant Design 6, `react-to-print` (in hóa đơn & tem mã vạch), `@zxing/browser` (quét mã vạch bằng camera), `jsbarcode` & `qrcode`.

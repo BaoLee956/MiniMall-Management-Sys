@@ -15,48 +15,43 @@ Xem tài liệu phân tích Use Cases chi tiết tại: [`docs/USE_CASES.md`](do
 ```text
 .
 ├── backend/
-│   ├── config/
-│   │   └── db.js                      # Kết nối MongoDB Atlas
-│   ├── controllers/
-│   │   ├── authController.js          # Đăng nhập, tạo nhân viên (Cashier/Inventory), đổi mật khẩu
-│   │   ├── category.controller.js     # Quản lý danh mục (chống trùng tên)
-│   │   ├── inventory.controller.js    # Nhập lô, FEFO, cảnh báo tồn thấp, kiểm kê, xuất hủy, thẻ kho
-│   │   ├── order.controller.js        # Bán hàng ACID + FEFO, counter HD-YYYYMMDD-0001, báo cáo, hủy đơn
-│   │   ├── payment.controller.js      # Phiên thanh toán MoMo & Banking Sandbox qua LAN/QR
-│   │   ├── product.controller.js      # Sản phẩm, tự sinh EAN-13, tìm kiếm tiếng Việt không dấu
-│   │   ├── restock.controller.js      # Luồng đề xuất nhập hàng Quầy (Cashier) <-> Kiểm kho <-> Admin
-│   │   └── user.controller.js         # Danh sách nhân viên, khóa/mở khóa, reset mật khẩu
-│   ├── middleware/
-│   │   └── authMiddleware.js          # verifyToken (JWT + isActive), isAdmin, isCashier, isInventory, loginRateLimiter
-│   ├── models/
-│   │   ├── User.js
-│   │   ├── category.model.js
-│   │   ├── counter.model.js
-│   │   ├── inventory.model.js
-│   │   ├── inventoryLog.model.js
-│   │   ├── order.model.js
-│   │   ├── orderDetail.model.js
-│   │   ├── paymentSession.model.js
-│   │   ├── product.model.js
-│   │   └── restockRequest.model.js
-│   ├── routes/                        # authRoutes, user, category, product, inventory, order, payment, restock
+│   ├── src/
+│   │   ├── server.js                  # Kiểm tra biến môi trường, kết nối DB, listen
+│   │   ├── app.js                     # Express app (không kết nối DB, test import trực tiếp)
+│   │   ├── core/                      # Hạ tầng dùng chung
+│   │   │   ├── config/env.js          # Bắt buộc MONGODB_URI, JWT_SECRET
+│   │   │   ├── db.js
+│   │   │   ├── errors.js              # AppError, asyncHandler, errorHandler (định dạng lỗi thống nhất)
+│   │   │   ├── http.js                # sendSuccess / sendError
+│   │   │   ├── validate.js            # Middleware validate bằng Zod
+│   │   │   └── middlewares/auth.js    # verifyToken (JWT + isActive), phân quyền theo vai trò, loginRateLimiter
+│   │   ├── shared/                    # Counter (bộ đếm), chuẩn hóa tiếng Việt không dấu
+│   │   └── modules/                   # Mỗi module: *.routes → *.controller → *.service, *.validator, *.model
+│   │       ├── auth/                  # Đăng nhập, tạo nhân viên (Cashier/Inventory), đổi mật khẩu
+│   │       ├── user/                  # Danh sách nhân viên, khóa/mở khóa, reset mật khẩu
+│   │       ├── category/              # Danh mục (chống trùng tên)
+│   │       ├── product/               # Sản phẩm, tự sinh EAN-13, tìm kiếm không dấu
+│   │       ├── inventory/             # Nhập lô, FEFO, cảnh báo tồn thấp, kiểm kê, xuất hủy, thẻ kho
+│   │       ├── restock/               # Đề xuất nhập hàng Quầy (Cashier) <-> Kiểm kho
+│   │       ├── order/                 # Bán hàng ACID + FEFO, số hóa đơn HD-YYYYMMDD-0001, báo cáo, hủy đơn
+│   │       └── payment/               # Phiên thanh toán MoMo & Banking Sandbox qua LAN/QR
 │   ├── scripts/
 │   │   ├── seedAdmin.js               # Khởi tạo tài khoản Admin gốc duy nhất
 │   │   ├── seedStaff.js               # Tài khoản demo Thu ngân (cashier) & Kiểm kho (inventory)
-│   │   └── seedCatalog.js             # Seed 6 danh mục, 29 sản phẩm mẫu & tồn kho ban đầu
+│   │   ├── seedCatalog.js             # Seed 6 danh mục, 29 sản phẩm mẫu & tồn kho ban đầu
+│   │   └── checkDuplicateBatches.js   # Kiểm tra mã lô trùng trước khi tạo unique index
 │   ├── tests/                         # Vitest + Supertest + MongoDB replica set trong bộ nhớ
-│   │   ├── auth.test.js               # JWT, khóa user, cố định vai trò, tách quyền Admin/Inventory/Cashier
-│   │   ├── catalog.test.js            # Danh mục, sản phẩm, EAN-13, tìm kiếm không dấu
-│   │   ├── order.test.js              # FEFO, Transaction, Idempotency, Hủy đơn, Báo cáo, Kiểm kho, Số hóa đơn HD-...
+│   │   ├── auth*.test.js              # Đăng nhập, JWT, khóa user, phân quyền, validate
+│   │   ├── catalog*.test.js           # Danh mục, sản phẩm, EAN-13, tìm kiếm không dấu, cập nhật
+│   │   ├── order*.test.js             # FEFO, transaction, idempotency, hủy đơn, báo cáo, phân quyền, validate
 │   │   ├── payment.test.js            # MoMo & Banking Sandbox QR
-│   │   ├── restock.test.js            # Luồng đề xuất Cashier -> Inventory -> Admin
-│   │   ├── helpers/ · setup/          # Tạo dữ liệu test, khởi động replica set
-│   ├── utils/
-│   │   ├── barcode.js                 # Sinh & kiểm tra checksum mã vạch EAN-13
-│   │   └── text.js                    # Chuẩn hóa chuỗi tiếng Việt không dấu phục vụ tìm kiếm
+│   │   ├── restock*.test.js           # Đề xuất nhập hàng, xử lý đồng thời
+│   │   ├── inventory*.test.js · batch-code.test.js  # Kiểm kê/xuất hủy đồng thời, mã lô trùng, validate
+│   │   ├── core.test.js · env.test.js · infra.test.js
+│   │   └── helpers/ · setup/          # Tạo dữ liệu test, khởi động replica set
 │   ├── .env.example
 │   ├── package.json
-│   └── server.js
+│   └── vitest.config.js
 ├── frontend/
 │   ├── app/
 │   │   ├── momo-sandbox/page.js       # Trang web thanh toán mô phỏng MoMo/Banking khi quét QR từ điện thoại

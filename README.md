@@ -120,7 +120,7 @@ cd backend
 npm install
 ```
 
-Tạo file `backend/.env` (dựa theo `backend/.env.example`). Có thể sinh chuỗi `JWT_SECRET` ngẫu nhiên bằng lệnh:
+Tạo file `backend/.env` (dựa theo `backend/.env.example`). `MONGODB_URI` và `JWT_SECRET` là **bắt buộc**: thiếu một trong hai (hoặc `JWT_SECRET` vẫn để giá trị mẫu) thì server dừng ngay khi khởi động. Có thể sinh chuỗi `JWT_SECRET` ngẫu nhiên bằng lệnh:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"

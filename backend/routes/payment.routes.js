@@ -7,13 +7,13 @@ import {
   sandboxPay,
   sandboxDecline,
 } from '../controllers/payment.controller.js';
-import { verifyToken } from '../middleware/authMiddleware.js';
+import { verifyToken, isCashier } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
-router.post('/momo-sandbox', verifyToken, createMomoSession);
-router.get('/momo-sandbox/:ref', verifyToken, getSessionStatus);
-router.post('/momo-sandbox/:ref/cancel', verifyToken, cancelSession);
+router.post('/momo-sandbox', verifyToken, isCashier, createMomoSession);
+router.get('/momo-sandbox/:ref', verifyToken, isCashier, getSessionStatus);
+router.post('/momo-sandbox/:ref/cancel', verifyToken, isCashier, cancelSession);
 
 router.get('/sandbox/:ref', getSandboxSession);
 router.post('/sandbox/:ref/pay', sandboxPay);

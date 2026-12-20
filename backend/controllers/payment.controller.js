@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import os from 'os';
 import mongoose from 'mongoose';
 import PaymentSession from '../models/paymentSession.model.js';
-import Product from '../models/product.model.js';
+import Product from '../src/modules/product/product.model.js';
 
 const SESSION_TTL_MS = 10 * 60 * 1000;
 const SANDBOX_OTP = '123456';

@@ -33,7 +33,7 @@ jobs:
       - run: npm test
 
   frontend:
-    name: Frontend lint & build
+    name: Frontend lint, test & build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -50,4 +50,5 @@ jobs:
         # Còn lỗi react-hooks/set-state-in-effect có sẵn; sẽ sửa khi refactor frontend (#16) rồi bỏ dòng này.
         continue-on-error: true
         run: npm run lint
+      - run: npm test
       - run: npm run build

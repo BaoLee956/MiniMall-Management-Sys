@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { Modal, Form, Input, Button, message } from 'antd';
-import { getApiBase, getAuthHeaders } from '@/lib/api';
+import { apiRequest, notifyApiError } from '@/lib/api';
 
-export default function ChangePasswordModal({ open, onClose, onUnauthorized }) {
+export default function ChangePasswordModal({ open, onClose }) {
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
@@ -22,29 +22,14 @@ export default function ChangePasswordModal({ open, onClose, onUnauthorized }) {
 
     setSubmitting(true);
     try {
-      const response = await fetch(`${getApiBase()}/auth/change-password`, {
+      const result = await apiRequest('/auth/change-password', {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          oldPassword: values.oldPassword,
-          newPassword: values.newPassword,
-        }),
+        body: { oldPassword: values.oldPassword, newPassword: values.newPassword },
       });
-
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Đổi mật khẩu thành công!');
-        handleClose();
-      } else {
-        messageApi.error(result.message || 'Đổi mật khẩu thất bại!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi đổi mật khẩu!');
+      messageApi.success(result.message || 'Đổi mật khẩu thành công!');
+      handleClose();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Đổi mật khẩu thất bại!');
     } finally {
       setSubmitting(false);
     }

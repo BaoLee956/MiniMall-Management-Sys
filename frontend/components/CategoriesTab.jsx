@@ -2,9 +2,9 @@
 
 import React, { useState } from 'react';
 import { Table, Button, Modal, Form, Input, message } from 'antd';
-import { getApiBase, getAuthHeaders } from '@/lib/api';
+import { apiRequest, notifyApiError } from '@/lib/api';
 
-export default function CategoriesTab({ categories, onRefresh, onUnauthorized }) {
+export default function CategoriesTab({ categories, onRefresh }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm();
@@ -13,31 +13,19 @@ export default function CategoriesTab({ categories, onRefresh, onUnauthorized })
   const handleCreate = async (values) => {
     setSubmitting(true);
     try {
-      const response = await fetch(`${getApiBase()}/categories`, {
+      const result = await apiRequest('/categories', {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
+        body: {
           name: values.name.trim(),
           description: values.description ? values.description.trim() : '',
-        }),
+        },
       });
-
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Tạo danh mục mới thành công!');
-        setModalOpen(false);
-        form.resetFields();
-        if (onRefresh) onRefresh();
-      } else {
-        messageApi.error(result.message || 'Không thể tạo danh mục!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi tạo danh mục!');
+      messageApi.success(result.message || 'Tạo danh mục mới thành công!');
+      setModalOpen(false);
+      form.resetFields();
+      if (onRefresh) onRefresh();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể tạo danh mục!');
     } finally {
       setSubmitting(false);
     }

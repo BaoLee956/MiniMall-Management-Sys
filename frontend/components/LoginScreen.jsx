@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Card, Form, Input, Button, Typography, message } from 'antd';
-import { getApiBase } from '@/lib/api';
+import { apiRequest, notifyApiError } from '@/lib/api';
 
 const { Title } = Typography;
 
@@ -13,22 +13,19 @@ export default function LoginScreen({ onLoginSuccess }) {
   const handleSubmit = async (values) => {
     setLoading(true);
     try {
-      const response = await fetch(`${getApiBase()}/auth/login`, {
+      // auth: false: sai mật khẩu cũng trả 401 nhưng không phải hết phiên.
+      const result = await apiRequest('/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: values.username, password: values.password }),
+        body: { username: values.username, password: values.password },
+        auth: false,
       });
-      const result = await response.json();
-      if (response.ok && result.success) {
-        localStorage.setItem('token', result.token);
-        localStorage.setItem('role', result.role);
-        localStorage.setItem('username', result.data?.username || values.username);
-        onLoginSuccess(result.role, result.data?.username || values.username);
-      } else {
-        messageApi.error(result.message || 'Sai tài khoản hoặc mật khẩu');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ!');
+      const name = result.data?.username || values.username;
+      localStorage.setItem('token', result.token);
+      localStorage.setItem('role', result.role);
+      localStorage.setItem('username', name);
+      onLoginSuccess(result.role, name);
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Sai tài khoản hoặc mật khẩu');
     } finally {
       setLoading(false);
     }

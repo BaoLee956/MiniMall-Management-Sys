@@ -18,7 +18,7 @@ import {
   Alert,
   message,
 } from 'antd';
-import { getApiBase, getAuthHeaders } from '@/lib/api';
+import { apiRequest, notifyApiError } from '@/lib/api';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 import CameraScannerModal from '@/components/CameraScannerModal';
 
@@ -169,7 +169,7 @@ const ReceiptTemplate = React.forwardRef(({ orderData }, ref) => {
 
 ReceiptTemplate.displayName = 'ReceiptTemplate';
 
-export default function PosScreen({ username, onLogout, onUnauthorized }) {
+export default function PosScreen({ username, onLogout }) {
   const [products, setProducts] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [categories, setCategories] = useState([]);
@@ -302,63 +302,37 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
 
   const fetchCategories = useCallback(async () => {
     try {
-      const response = await fetch(`${getApiBase()}/categories`, {
-        headers: getAuthHeaders(),
-      });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (result.success) {
-        setCategories(result.data);
-      }
+      const result = await apiRequest('/categories');
+      setCategories(result.data);
     } catch {}
-  }, [onUnauthorized]);
+  }, []);
 
   const fetchProducts = useCallback(async () => {
     setLoadingProducts(true);
     try {
-      const params = new URLSearchParams({ includeStock: 'true' });
-      if (debouncedSearch.trim()) {
-        params.set('search', debouncedSearch.trim());
-      }
-      if (selectedCategory) {
-        params.set('categoryId', selectedCategory);
-      }
-      const response = await fetch(`${getApiBase()}/products?${params.toString()}`, {
-        headers: getAuthHeaders(),
+      const result = await apiRequest('/products', {
+        query: {
+          includeStock: 'true',
+          search: debouncedSearch.trim(),
+          categoryId: selectedCategory,
+        },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (result.success) {
-        setProducts(result.data);
-      }
+      setProducts(result.data);
     } catch (error) {
-      console.error('Lỗi khi tải sản phẩm:', error);
+      if (!error?.sessionExpired) {
+        console.error('Lỗi khi tải sản phẩm:', error);
+      }
     } finally {
       setLoadingProducts(false);
     }
-  }, [debouncedSearch, selectedCategory, onUnauthorized]);
+  }, [debouncedSearch, selectedCategory]);
 
   const fetchRestockRequests = useCallback(async () => {
     try {
-      const response = await fetch(`${getApiBase()}/restock-requests`, {
-        headers: getAuthHeaders(),
-      });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        setRestockRequests(result.data || []);
-      }
+      const result = await apiRequest('/restock-requests');
+      setRestockRequests(result.data || []);
     } catch {}
-  }, [onUnauthorized]);
+  }, []);
 
   useEffect(() => {
     fetchCategories();
@@ -403,26 +377,26 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
       if (!code) return;
 
       try {
-        const response = await fetch(
-          `${getApiBase()}/products?includeStock=true&barcode=${encodeURIComponent(code)}`,
-          { headers: getAuthHeaders() }
-        );
-        if (response.status === 401) {
-          if (onUnauthorized) onUnauthorized();
-          return;
-        }
-        const result = await response.json();
-        if (response.ok && result.success && result.data && result.data.length > 0) {
+        const result = await apiRequest('/products', {
+          query: { includeStock: 'true', barcode: code },
+        });
+        if (result.data && result.data.length > 0) {
           handleAddToCart(result.data[0]);
           messageApi.success(`Đã thêm: ${result.data[0].name}`);
         } else {
           messageApi.warning(`Không tìm thấy mã ${code}`);
         }
-      } catch {
-        messageApi.error('Lỗi kết nối máy chủ khi tìm mã vạch!');
+      } catch (error) {
+        if (error?.sessionExpired) return;
+        if (error?.status) {
+          // Lỗi HTTP từ backend: giữ hành vi cũ là báo không tìm thấy mã.
+          messageApi.warning(`Không tìm thấy mã ${code}`);
+        } else {
+          notifyApiError(messageApi, error, 'Lỗi kết nối máy chủ khi tìm mã vạch!');
+        }
       }
     },
-    [handleAddToCart, messageApi, onUnauthorized]
+    [handleAddToCart, messageApi]
   );
 
   const handleUpdateQuantity = (productId, amount) => {
@@ -497,65 +471,58 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
 
       setSubmitting(true);
       try {
-        const response = await fetch(`${getApiBase()}/orders`, {
+        const result = await apiRequest('/orders', {
           method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify(orderPayload),
+          body: orderPayload,
         });
 
-        if (response.status === 401) {
-          if (onUnauthorized) onUnauthorized();
-          return;
-        }
+        const serverOrder = result.data?.order;
+        const serverDetails = result.data?.details || [];
 
-        const result = await response.json();
-
-        if ((response.status === 201 || response.ok) && result.success) {
-          const serverOrder = result.data?.order;
-          const serverDetails = result.data?.details || [];
-
-          setLastOrderData({
-            orderId: serverOrder?.orderNo || serverOrder?._id || '',
-            cashierName: serverOrder?.cashierId?.username || '',
-            totalAmount: serverOrder?.totalAmount ?? totalAmount,
-            date: serverOrder?.createdAt
-              ? new Date(serverOrder.createdAt).toLocaleString('vi-VN')
-              : new Date().toLocaleString('vi-VN'),
-            paymentMethod: serverOrder?.paymentMethod || paymentMethod,
-            paymentRef: serverOrder?.paymentRef || activePaymentRef,
-            amountReceived: serverOrder?.amountReceived ?? null,
-            changeAmount: serverOrder?.changeAmount ?? null,
-            items:
-              serverDetails.length > 0
-                ? serverDetails.map((d) => ({
-                    productId: d.productId?._id || d.productId,
-                    name: d.productId?.name || 'Sản phẩm',
-                    quantity: d.quantity,
-                    subTotal: d.subTotal,
-                  }))
-                : cart.map((c) => ({
-                    productId: c._id,
-                    name: c.name,
-                    quantity: c.quantity,
-                    subTotal: c.retailPrice * c.quantity,
-                  })),
-          });
-          setCart([]);
-          setIdempotencyKey('');
-          setAmountReceived(null);
-          setConfirmPaymentOpen(false);
-          setMomoModalOpen(false);
-          setMomoSession(null);
-          setMomoQrUrl('');
-          sessionStorage.removeItem(CART_STORAGE_KEY);
-          fetchProducts();
-          messageApi.success('Thanh toán thành công');
-        } else {
-          messageApi.error(`Lỗi thanh toán: ${result.message}`);
-        }
+        setLastOrderData({
+          orderId: serverOrder?.orderNo || serverOrder?._id || '',
+          cashierName: serverOrder?.cashierId?.username || '',
+          totalAmount: serverOrder?.totalAmount ?? totalAmount,
+          date: serverOrder?.createdAt
+            ? new Date(serverOrder.createdAt).toLocaleString('vi-VN')
+            : new Date().toLocaleString('vi-VN'),
+          paymentMethod: serverOrder?.paymentMethod || paymentMethod,
+          paymentRef: serverOrder?.paymentRef || activePaymentRef,
+          amountReceived: serverOrder?.amountReceived ?? null,
+          changeAmount: serverOrder?.changeAmount ?? null,
+          items:
+            serverDetails.length > 0
+              ? serverDetails.map((d) => ({
+                  productId: d.productId?._id || d.productId,
+                  name: d.productId?.name || 'Sản phẩm',
+                  quantity: d.quantity,
+                  subTotal: d.subTotal,
+                }))
+              : cart.map((c) => ({
+                  productId: c._id,
+                  name: c.name,
+                  quantity: c.quantity,
+                  subTotal: c.retailPrice * c.quantity,
+                })),
+        });
+        setCart([]);
+        setIdempotencyKey('');
+        setAmountReceived(null);
+        setConfirmPaymentOpen(false);
+        setMomoModalOpen(false);
+        setMomoSession(null);
+        setMomoQrUrl('');
+        sessionStorage.removeItem(CART_STORAGE_KEY);
+        fetchProducts();
+        messageApi.success('Thanh toán thành công');
       } catch (error) {
-        console.error('Lỗi kết nối máy chủ:', error);
-        messageApi.error('Lỗi kết nối máy chủ!');
+        if (error?.sessionExpired) return;
+        if (error?.status) {
+          messageApi.error(`Lỗi thanh toán: ${error.message}`);
+        } else {
+          console.error('Lỗi kết nối máy chủ:', error);
+          notifyApiError(messageApi, error, 'Lỗi kết nối máy chủ!');
+        }
       } finally {
         setSubmitting(false);
       }
@@ -568,7 +535,6 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
       hasEnteredCash,
       numericAmountReceived,
       totalAmount,
-      onUnauthorized,
       fetchProducts,
       messageApi,
     ]
@@ -592,38 +558,28 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
     setMomoCreating(true);
     momoFinalizeLockRef.current = false;
     try {
-      const response = await fetch(`${getApiBase()}/payments/momo-sandbox`, {
+      const result = await apiRequest('/payments/momo-sandbox', {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
+        body: {
           method,
           items: cart.map((item) => ({
             productId: item._id,
             quantity: item.quantity,
           })),
-        }),
+        },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        const sessionData = result.data;
-        const currentHost = window.location.hostname;
-        const isLoopback = currentHost === 'localhost' || currentHost === '127.0.0.1';
-        const preferredHost = isLoopback && sessionData.lanIp ? sessionData.lanIp : currentHost;
-        const sandboxUrl = buildSandboxUrlForHost(sessionData.sandboxPath, preferredHost);
-        const qrDataUrl = await QRCode.toDataURL(sandboxUrl, { width: 220, margin: 2 });
-        setSelectedQrHost(preferredHost);
-        setMomoSession({ ...sessionData, sandboxUrl });
-        setMomoQrUrl(qrDataUrl);
-        setMomoModalOpen(true);
-      } else {
-        messageApi.error(result.message || 'Không tạo được phiên thanh toán QR');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi tạo mã QR thanh toán!');
+      const sessionData = result.data;
+      const currentHost = window.location.hostname;
+      const isLoopback = currentHost === 'localhost' || currentHost === '127.0.0.1';
+      const preferredHost = isLoopback && sessionData.lanIp ? sessionData.lanIp : currentHost;
+      const sandboxUrl = buildSandboxUrlForHost(sessionData.sandboxPath, preferredHost);
+      const qrDataUrl = await QRCode.toDataURL(sandboxUrl, { width: 220, margin: 2 });
+      setSelectedQrHost(preferredHost);
+      setMomoSession({ ...sessionData, sandboxUrl });
+      setMomoQrUrl(qrDataUrl);
+      setMomoModalOpen(true);
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không tạo được phiên thanh toán QR');
     } finally {
       setMomoCreating(false);
     }
@@ -636,17 +592,7 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
 
     const timer = setInterval(async () => {
       try {
-        const response = await fetch(
-          `${getApiBase()}/payments/momo-sandbox/${momoSession.ref}`,
-          { headers: getAuthHeaders() }
-        );
-        if (response.status === 401) {
-          clearInterval(timer);
-          if (onUnauthorized) onUnauthorized();
-          return;
-        }
-        const result = await response.json();
-        if (!response.ok || !result.success) return;
+        const result = await apiRequest(`/payments/momo-sandbox/${momoSession.ref}`);
 
         const nextStatus = result.data.status;
         if (nextStatus === 'PAID' && !momoFinalizeLockRef.current) {
@@ -658,18 +604,19 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
           clearInterval(timer);
           setMomoSession((prev) => (prev ? { ...prev, ...result.data } : prev));
         }
-      } catch {}
+      } catch (error) {
+        if (error?.sessionExpired) clearInterval(timer);
+      }
     }, 2000);
 
     return () => clearInterval(timer);
-  }, [momoModalOpen, momoSession, onUnauthorized, submitOrder]);
+  }, [momoModalOpen, momoSession, submitOrder]);
 
   const handleCancelMomoModal = async () => {
     if (momoSession?.ref && momoSession.status === 'PENDING') {
       try {
-        await fetch(`${getApiBase()}/payments/momo-sandbox/${momoSession.ref}/cancel`, {
+        await apiRequest(`/payments/momo-sandbox/${momoSession.ref}/cancel`, {
           method: 'POST',
-          headers: getAuthHeaders(),
         });
       } catch {}
     }
@@ -723,44 +670,24 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
     async (targetDate = myOrdersDate) => {
       setLoadingMyOrders(true);
       try {
-        const params = new URLSearchParams({ mine: 'true' });
-        if (targetDate) {
-          params.set('date', targetDate);
-        }
-        const response = await fetch(`${getApiBase()}/orders?${params.toString()}`, {
-          headers: getAuthHeaders(),
+        const result = await apiRequest('/orders', {
+          query: { mine: 'true', date: targetDate },
         });
-        if (response.status === 401) {
-          if (onUnauthorized) onUnauthorized();
-          return;
-        }
-        const result = await response.json();
-        if (response.ok && result.success) {
-          setMyOrders(result.data || []);
-        } else {
-          messageApi.error(result.message || 'Không thể tải danh sách hóa đơn');
-        }
-      } catch {
-        messageApi.error('Lỗi kết nối máy chủ khi tải hóa đơn');
+        setMyOrders(result.data || []);
+      } catch (error) {
+        notifyApiError(messageApi, error, 'Không thể tải danh sách hóa đơn');
       } finally {
         setLoadingMyOrders(false);
       }
     },
-    [messageApi, myOrdersDate, onUnauthorized]
+    [messageApi, myOrdersDate]
   );
 
   const handleReprintOrder = async (orderId) => {
     setReprintingId(orderId);
     try {
-      const response = await fetch(`${getApiBase()}/orders/${orderId}`, {
-        headers: getAuthHeaders(),
-      });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success && result.data?.order) {
+      const result = await apiRequest(`/orders/${orderId}`);
+      if (result.data?.order) {
         const serverOrder = result.data.order;
         const serverDetails = result.data.details || [];
         setLastOrderData({
@@ -785,8 +712,8 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
       } else {
         messageApi.error(result.message || 'Không thể tải chi tiết hóa đơn để in lại');
       }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi tải hóa đơn');
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể tải chi tiết hóa đơn để in lại');
     } finally {
       setReprintingId(null);
     }
@@ -804,30 +731,20 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
     if (!restockTarget) return;
     setRestockSubmitting(true);
     try {
-      const response = await fetch(`${getApiBase()}/restock-requests`, {
+      const result = await apiRequest('/restock-requests', {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
+        body: {
           productId: restockTarget._id,
           requestedQuantity: Number(values.requestedQuantity),
           note: values.note ? values.note.trim() : '',
-        }),
+        },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Đã gửi đề xuất nhập hàng tới Kiểm kho!');
-        setRestockTarget(null);
-        restockForm.resetFields();
-        fetchRestockRequests();
-      } else {
-        messageApi.error(result.message || 'Không thể gửi đề xuất nhập hàng');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi gửi đề xuất nhập hàng!');
+      messageApi.success(result.message || 'Đã gửi đề xuất nhập hàng tới Kiểm kho!');
+      setRestockTarget(null);
+      restockForm.resetFields();
+      fetchRestockRequests();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể gửi đề xuất nhập hàng');
     } finally {
       setRestockSubmitting(false);
     }
@@ -1614,7 +1531,6 @@ export default function PosScreen({ username, onLogout, onUnauthorized }) {
       <ChangePasswordModal
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
-        onUnauthorized={onUnauthorized}
       />
 
       <Modal

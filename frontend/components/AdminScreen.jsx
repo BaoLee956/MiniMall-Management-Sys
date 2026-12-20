@@ -18,7 +18,7 @@ import {
   message,
   Typography,
 } from 'antd';
-import { getApiBase, getAuthHeaders } from '@/lib/api';
+import { apiRequest, notifyApiError } from '@/lib/api';
 import UsersTab from '@/components/UsersTab';
 import ReportsTab from '@/components/ReportsTab';
 import InventoryTab from '@/components/InventoryTab';
@@ -37,7 +37,7 @@ const SECTION_TITLES = {
   reports: 'Báo cáo Doanh thu & Hóa đơn',
 };
 
-export default function AdminScreen({ username, onLogout, onUnauthorized }) {
+export default function AdminScreen({ username, onLogout }) {
   const [activeMenu, setActiveMenu] = useState('products');
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -68,55 +68,33 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ includeInactive: 'true', includeStock: 'true' });
-      if (debouncedSearch.trim()) {
-        params.set('search', debouncedSearch.trim());
-      }
-      if (selectedCategory) {
-        params.set('categoryId', selectedCategory);
-      }
-      const response = await fetch(`${getApiBase()}/products?${params.toString()}`, {
-        headers: getAuthHeaders(),
+      const result = await apiRequest('/products', {
+        query: {
+          includeInactive: 'true',
+          includeStock: 'true',
+          search: debouncedSearch.trim(),
+          categoryId: selectedCategory,
+        },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
+      setProducts(result.data);
+      if (!debouncedSearch.trim() && !selectedCategory) {
+        setAllProducts(result.data);
       }
-      const result = await response.json();
-      if (result.success) {
-        setProducts(result.data);
-        if (!debouncedSearch.trim() && !selectedCategory) {
-          setAllProducts(result.data);
-        }
-      } else {
-        messageApi.error(result.message || 'Không thể lấy danh sách sản phẩm');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi lấy danh sách sản phẩm');
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể lấy danh sách sản phẩm');
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, selectedCategory, messageApi, onUnauthorized]);
+  }, [debouncedSearch, selectedCategory, messageApi]);
 
   const fetchCategories = useCallback(async () => {
     try {
-      const response = await fetch(`${getApiBase()}/categories`, {
-        headers: getAuthHeaders(),
-      });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (result.success) {
-        setCategories(result.data);
-      } else {
-        messageApi.error(result.message || 'Không thể lấy danh sách danh mục');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi lấy danh sách danh mục');
+      const result = await apiRequest('/categories');
+      setCategories(result.data);
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể lấy danh sách danh mục');
     }
-  }, [messageApi, onUnauthorized]);
+  }, [messageApi]);
 
   useEffect(() => {
     fetchProducts();
@@ -151,28 +129,14 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
 
   const handleToggleProductActive = async (product) => {
     try {
-      const response = await fetch(`${getApiBase()}/products/${product._id}`, {
+      await apiRequest(`/products/${product._id}`, {
         method: 'PUT',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ isActive: !product.isActive }),
+        body: { isActive: !product.isActive },
       });
-
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(
-          !product.isActive ? 'Đã hiện sản phẩm trở lại!' : 'Đã ẩn sản phẩm!'
-        );
-        fetchProducts();
-      } else {
-        messageApi.error(result.message || 'Cập nhật trạng thái sản phẩm thất bại!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi cập nhật sản phẩm!');
+      messageApi.success(!product.isActive ? 'Đã hiện sản phẩm trở lại!' : 'Đã ẩn sản phẩm!');
+      fetchProducts();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Cập nhật trạng thái sản phẩm thất bại!');
     }
   };
 
@@ -191,36 +155,19 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
         ...(isEdit || trimmedBarcode ? { barcode: trimmedBarcode } : {}),
       };
 
-      const url = isEdit
-        ? `${getApiBase()}/products/${editingProduct._id}`
-        : `${getApiBase()}/products`;
-
-      const response = await fetch(url, {
+      const result = await apiRequest(isEdit ? `/products/${editingProduct._id}` : '/products', {
         method: isEdit ? 'PUT' : 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
+        body: payload,
       });
-
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-
-      const result = await response.json();
-
-      if (response.ok && result.success) {
-        messageApi.success(
-          isEdit
-            ? 'Cập nhật sản phẩm thành công!'
-            : `Thêm sản phẩm thành công! Mã vạch: ${result.data?.barcode || ''}`
-        );
-        handleCloseModal();
-        fetchProducts();
-      } else {
-        messageApi.error(result.message || 'Lưu sản phẩm thất bại!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi lưu sản phẩm!');
+      messageApi.success(
+        isEdit
+          ? 'Cập nhật sản phẩm thành công!'
+          : `Thêm sản phẩm thành công! Mã vạch: ${result.data?.barcode || ''}`
+      );
+      handleCloseModal();
+      fetchProducts();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Lưu sản phẩm thất bại!');
     } finally {
       setSubmitting(false);
     }
@@ -353,7 +300,6 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
         <CategoriesTab
           categories={categories}
           onRefresh={fetchCategories}
-          onUnauthorized={onUnauthorized}
         />
       );
     }
@@ -362,15 +308,14 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
         <InventoryTab
           products={allProducts.length > 0 ? allProducts : products}
           readOnly
-          onUnauthorized={onUnauthorized}
         />
       );
     }
     if (activeMenu === 'users') {
-      return <UsersTab onUnauthorized={onUnauthorized} />;
+      return <UsersTab />;
     }
     if (activeMenu === 'reports') {
-      return <ReportsTab onUnauthorized={onUnauthorized} />;
+      return <ReportsTab />;
     }
     return (
       <>
@@ -545,7 +490,6 @@ export default function AdminScreen({ username, onLogout, onUnauthorized }) {
       <ChangePasswordModal
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
-        onUnauthorized={onUnauthorized}
       />
 
       <BarcodeLabelModal

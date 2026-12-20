@@ -14,14 +14,14 @@ import {
   Tag,
   message,
 } from 'antd';
-import { getApiBase, getAuthHeaders } from '@/lib/api';
+import { apiRequest, notifyApiError } from '@/lib/api';
 
 const getTodayVN = () => {
   const vnTime = new Date(Date.now() + 7 * 60 * 60 * 1000);
   return vnTime.toISOString().slice(0, 10);
 };
 
-export default function ReportsTab({ onUnauthorized }) {
+export default function ReportsTab() {
   const [selectedDate, setSelectedDate] = useState(getTodayVN);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -35,25 +35,14 @@ export default function ReportsTab({ onUnauthorized }) {
   const fetchDailyReport = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${getApiBase()}/orders/daily?date=${selectedDate}`, {
-        headers: getAuthHeaders(),
-      });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        setReport(result.data);
-      } else {
-        messageApi.error(result.message || 'Không thể tải báo cáo ngày');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi tải báo cáo');
+      const result = await apiRequest('/orders/daily', { query: { date: selectedDate } });
+      setReport(result.data);
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể tải báo cáo ngày');
     } finally {
       setLoading(false);
     }
-  }, [selectedDate, messageApi, onUnauthorized]);
+  }, [selectedDate, messageApi]);
 
   useEffect(() => {
     fetchDailyReport();
@@ -62,21 +51,10 @@ export default function ReportsTab({ onUnauthorized }) {
   const handleViewOrder = async (orderId) => {
     setDetailLoading(true);
     try {
-      const response = await fetch(`${getApiBase()}/orders/${orderId}`, {
-        headers: getAuthHeaders(),
-      });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        setDetailData(result.data);
-      } else {
-        messageApi.error(result.message || 'Không thể xem chi tiết đơn hàng');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi xem chi tiết hóa đơn');
+      const result = await apiRequest(`/orders/${orderId}`);
+      setDetailData(result.data);
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể xem chi tiết đơn hàng');
     } finally {
       setDetailLoading(false);
     }
@@ -86,27 +64,17 @@ export default function ReportsTab({ onUnauthorized }) {
     if (!detailData?.order?._id) return;
     setCancelling(true);
     try {
-      const response = await fetch(`${getApiBase()}/orders/${detailData.order._id}/cancel`, {
+      const result = await apiRequest(`/orders/${detailData.order._id}/cancel`, {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ cancelReason: values.cancelReason.trim() }),
+        body: { cancelReason: values.cancelReason.trim() },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Hủy hóa đơn thành công');
-        setCancelOpen(false);
-        setDetailData(null);
-        cancelForm.resetFields();
-        fetchDailyReport();
-      } else {
-        messageApi.error(result.message || 'Không thể hủy hóa đơn');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi hủy hóa đơn');
+      messageApi.success(result.message || 'Hủy hóa đơn thành công');
+      setCancelOpen(false);
+      setDetailData(null);
+      cancelForm.resetFields();
+      fetchDailyReport();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể hủy hóa đơn');
     } finally {
       setCancelling(false);
     }

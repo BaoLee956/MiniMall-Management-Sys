@@ -17,7 +17,7 @@ import {
   Col,
   message,
 } from 'antd';
-import { getApiBase, getAuthHeaders } from '@/lib/api';
+import { apiRequest, notifyApiError } from '@/lib/api';
 
 const ACTION_LABELS = {
   IMPORT: { label: 'Nhập kho', color: 'green' },
@@ -25,7 +25,7 @@ const ACTION_LABELS = {
   DISPOSE: { label: 'Xuất hủy', color: 'red' },
 };
 
-export default function InventoryTab({ products, readOnly = false, onUnauthorized }) {
+export default function InventoryTab({ products, readOnly = false }) {
   const [fefoBatches, setFefoBatches] = useState([]);
   const [stockData, setStockData] = useState({ totalStock: 0, batches: [] });
   const [lowStockItems, setLowStockItems] = useState([]);
@@ -48,62 +48,35 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
   const fetchInventoryData = useCallback(async () => {
     setLoading(true);
     try {
-      const apiBase = getApiBase();
-      const [fefoRes, stockRes, lowRes, logsRes, restockRes, restockSummaryRes] = await Promise.all([
-        fetch(`${apiBase}/inventory/fefo?days=${fefoDays}`, { headers: getAuthHeaders() }),
-        fetch(`${apiBase}/inventory`, { headers: getAuthHeaders() }),
-        fetch(`${apiBase}/inventory/low-stock`, { headers: getAuthHeaders() }),
-        fetch(`${apiBase}/inventory/logs?limit=30`, { headers: getAuthHeaders() }),
-        fetch(`${apiBase}/restock-requests?limit=30`, { headers: getAuthHeaders() }),
-        fetch(`${apiBase}/restock-requests/summary`, { headers: getAuthHeaders() }),
+      // Mỗi nguồn hiển thị độc lập: một nguồn lỗi thì giữ dữ liệu cũ của nguồn đó, không chặn các nguồn khác.
+      const results = await Promise.allSettled([
+        apiRequest('/inventory/fefo', { query: { days: fefoDays } }),
+        apiRequest('/inventory'),
+        apiRequest('/inventory/low-stock'),
+        apiRequest('/inventory/logs', { query: { limit: 30 } }),
+        apiRequest('/restock-requests', { query: { limit: 30 } }),
+        apiRequest('/restock-requests/summary'),
       ]);
+      const errors = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
+      if (errors.some((e) => e?.sessionExpired)) return;
 
-      if (
-        fefoRes.status === 401 ||
-        stockRes.status === 401 ||
-        lowRes.status === 401 ||
-        logsRes.status === 401 ||
-        restockRes.status === 401 ||
-        restockSummaryRes.status === 401
-      ) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
+      const [fefo, stock, low, logsRes, restock, summary] = results.map((r) =>
+        r.status === 'fulfilled' ? r.value : null
+      );
+      if (fefo) setFefoBatches(fefo.data || []);
+      if (stock) setStockData(stock.data || { totalStock: 0, batches: [] });
+      if (low) setLowStockItems(low.data || []);
+      if (logsRes) setLogs(logsRes.data || []);
+      if (restock) setRestockRequests(restock.data || []);
+      if (summary?.data) setRestockSummary(summary.data);
 
-      const [fefoResult, stockResult, lowResult, logsResult, restockResult, restockSummaryResult] =
-        await Promise.all([
-          fefoRes.json(),
-          stockRes.json(),
-          lowRes.json(),
-          logsRes.json(),
-          restockRes.json(),
-          restockSummaryRes.json(),
-        ]);
-
-      if (fefoRes.ok && fefoResult.success) {
-        setFefoBatches(fefoResult.data || []);
-      }
-      if (stockRes.ok && stockResult.success) {
-        setStockData(stockResult.data || { totalStock: 0, batches: [] });
-      }
-      if (lowRes.ok && lowResult.success) {
-        setLowStockItems(lowResult.data || []);
-      }
-      if (logsRes.ok && logsResult.success) {
-        setLogs(logsResult.data || []);
-      }
-      if (restockRes.ok && restockResult.success) {
-        setRestockRequests(restockResult.data || []);
-      }
-      if (restockSummaryRes.ok && restockSummaryResult.success && restockSummaryResult.data) {
-        setRestockSummary(restockSummaryResult.data);
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi tải dữ liệu kho');
+      // Chỉ báo lỗi khi mất kết nối, như trước đây.
+      const networkError = errors.find((e) => e?.status === 0);
+      if (networkError) messageApi.error('Lỗi kết nối máy chủ khi tải dữ liệu kho');
     } finally {
       setLoading(false);
     }
-  }, [fefoDays, messageApi, onUnauthorized]);
+  }, [fefoDays, messageApi]);
 
   useEffect(() => {
     fetchInventoryData();
@@ -120,28 +93,13 @@ export default function InventoryTab({ products, readOnly = false, onUnauthorize
         expirationDate: values.expirationDate ? values.expirationDate : null,
       };
 
-      const response = await fetch(`${getApiBase()}/inventory/import`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
-      });
-
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Nhập kho thành công!');
-        setImportOpen(false);
-        form.resetFields();
-        fetchInventoryData();
-      } else {
-        messageApi.error(result.message || 'Nhập kho thất bại!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi nhập kho!');
+      const result = await apiRequest('/inventory/import', { method: 'POST', body: payload });
+      messageApi.success(result.message || 'Nhập kho thành công!');
+      setImportOpen(false);
+      form.resetFields();
+      fetchInventoryData();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Nhập kho thất bại!');
     } finally {
       setSubmitting(false);
     }

@@ -25,7 +25,7 @@ import {
   Typography,
   message,
 } from 'antd';
-import { getApiBase, getAuthHeaders } from '@/lib/api';
+import { apiRequest, notifyApiError } from '@/lib/api';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 
 const { Sider, Header, Content } = Layout;
@@ -55,7 +55,7 @@ const buildSuggestedBatchCode = () => {
   return `LO-${y}${m}${d}-${suffix}`;
 };
 
-export default function InventoryScreen({ username, onLogout, onUnauthorized }) {
+export default function InventoryScreen({ username, onLogout }) {
   const [activeMenu, setActiveMenu] = useState('alerts');
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -103,73 +103,53 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
   const fetchAllData = useCallback(async () => {
     setLoading(true);
     try {
-      const apiBase = getApiBase();
-      const productParams = new URLSearchParams({ includeStock: 'true' });
-      if (debouncedSearch.trim()) {
-        productParams.set('search', debouncedSearch.trim());
-      }
-
-      const logParams = new URLSearchParams({ limit: '100' });
-      if (logActionFilter) {
-        logParams.set('action', logActionFilter);
-      }
-
-      const [productsRes, lowRes, fefoRes, batchesRes, logsRes, restockRes] = await Promise.all([
-        fetch(`${apiBase}/products?${productParams.toString()}`, { headers: getAuthHeaders() }),
-        fetch(`${apiBase}/inventory/low-stock`, { headers: getAuthHeaders() }),
-        fetch(`${apiBase}/inventory/fefo?days=${fefoDays}`, { headers: getAuthHeaders() }),
-        fetch(`${apiBase}/inventory?includeExpired=${includeExpired ? 'true' : 'false'}`, {
-          headers: getAuthHeaders(),
+      // allSettled: mỗi danh sách lỗi riêng thì chỉ bỏ qua danh sách đó (giữ hành vi cũ).
+      const [productsRes, lowRes, fefoRes, batchesRes, logsRes, restockRes] = await Promise.allSettled([
+        apiRequest('/products', {
+          query: { includeStock: 'true', search: debouncedSearch.trim() },
         }),
-        fetch(`${apiBase}/inventory/logs?${logParams.toString()}`, { headers: getAuthHeaders() }),
-        fetch(`${apiBase}/restock-requests?limit=100`, { headers: getAuthHeaders() }),
+        apiRequest('/inventory/low-stock'),
+        apiRequest('/inventory/fefo', { query: { days: fefoDays } }),
+        apiRequest('/inventory', { query: { includeExpired: includeExpired ? 'true' : 'false' } }),
+        apiRequest('/inventory/logs', { query: { limit: 100, action: logActionFilter } }),
+        apiRequest('/restock-requests', { query: { limit: 100 } }),
       ]);
 
-      if (
-        productsRes.status === 401 ||
-        lowRes.status === 401 ||
-        fefoRes.status === 401 ||
-        batchesRes.status === 401 ||
-        logsRes.status === 401 ||
-        restockRes.status === 401
-      ) {
-        if (onUnauthorized) onUnauthorized();
+      const failures = [productsRes, lowRes, fefoRes, batchesRes, logsRes, restockRes]
+        .filter((res) => res.status === 'rejected')
+        .map((res) => res.reason);
+      // Hết phiên đã được xử lý chung trong apiRequest.
+      if (failures.some((error) => error?.sessionExpired)) {
+        return;
+      }
+      // Lỗi kết nối (status 0): báo một lần như trước, không cập nhật dữ liệu.
+      if (failures.some((error) => !error?.status)) {
+        messageApi.error('Lỗi kết nối máy chủ khi tải dữ liệu kho');
         return;
       }
 
-      const [productsJson, lowJson, fefoJson, batchesJson, logsJson, restockJson] = await Promise.all([
-        productsRes.json(),
-        lowRes.json(),
-        fefoRes.json(),
-        batchesRes.json(),
-        logsRes.json(),
-        restockRes.json(),
-      ]);
-
-      if (productsRes.ok && productsJson.success) {
-        setProducts(productsJson.data || []);
+      if (productsRes.status === 'fulfilled') {
+        setProducts(productsRes.value.data || []);
       }
-      if (lowRes.ok && lowJson.success) {
-        setLowStockItems(lowJson.data || []);
+      if (lowRes.status === 'fulfilled') {
+        setLowStockItems(lowRes.value.data || []);
       }
-      if (fefoRes.ok && fefoJson.success) {
-        setFefoBatches(fefoJson.data || []);
+      if (fefoRes.status === 'fulfilled') {
+        setFefoBatches(fefoRes.value.data || []);
       }
-      if (batchesRes.ok && batchesJson.success) {
-        setBatchesData(batchesJson.data || { totalStock: 0, batches: [] });
+      if (batchesRes.status === 'fulfilled') {
+        setBatchesData(batchesRes.value.data || { totalStock: 0, batches: [] });
       }
-      if (logsRes.ok && logsJson.success) {
-        setLogs(logsJson.data || []);
+      if (logsRes.status === 'fulfilled') {
+        setLogs(logsRes.value.data || []);
       }
-      if (restockRes.ok && restockJson.success) {
-        setRestockRequests(restockJson.data || []);
+      if (restockRes.status === 'fulfilled') {
+        setRestockRequests(restockRes.value.data || []);
       }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi tải dữ liệu kho');
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, fefoDays, includeExpired, logActionFilter, messageApi, onUnauthorized]);
+  }, [debouncedSearch, fefoDays, includeExpired, logActionFilter, messageApi]);
 
   useEffect(() => {
     fetchAllData();
@@ -198,32 +178,22 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
     if (!fulfillTarget) return;
     setSubmitting(true);
     try {
-      const response = await fetch(`${getApiBase()}/restock-requests/${fulfillTarget._id}/fulfill`, {
+      const result = await apiRequest(`/restock-requests/${fulfillTarget._id}/fulfill`, {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
+        body: {
           batchCode: values.batchCode.trim(),
           quantity: Number(values.quantity),
           costPrice: Number(values.costPrice),
           expirationDate: values.expirationDate ? values.expirationDate : null,
           resolutionNote: values.resolutionNote ? values.resolutionNote.trim() : '',
-        }),
+        },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Đã nhập hàng và hoàn tất đề xuất!');
-        setFulfillTarget(null);
-        fulfillForm.resetFields();
-        fetchAllData();
-      } else {
-        messageApi.error(result.message || 'Không thể xử lý đề xuất nhập hàng!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi xử lý đề xuất!');
+      messageApi.success(result.message || 'Đã nhập hàng và hoàn tất đề xuất!');
+      setFulfillTarget(null);
+      fulfillForm.resetFields();
+      fetchAllData();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể xử lý đề xuất nhập hàng!');
     } finally {
       setSubmitting(false);
     }
@@ -238,26 +208,16 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
     if (!rejectTarget) return;
     setSubmitting(true);
     try {
-      const response = await fetch(`${getApiBase()}/restock-requests/${rejectTarget._id}/reject`, {
+      const result = await apiRequest(`/restock-requests/${rejectTarget._id}/reject`, {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ resolutionNote: values.resolutionNote.trim() }),
+        body: { resolutionNote: values.resolutionNote.trim() },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Đã từ chối đề xuất nhập hàng');
-        setRejectTarget(null);
-        rejectForm.resetFields();
-        fetchAllData();
-      } else {
-        messageApi.error(result.message || 'Không thể từ chối đề xuất!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi từ chối đề xuất!');
+      messageApi.success(result.message || 'Đã từ chối đề xuất nhập hàng');
+      setRejectTarget(null);
+      rejectForm.resetFields();
+      fetchAllData();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể từ chối đề xuất!');
     } finally {
       setSubmitting(false);
     }
@@ -266,33 +226,23 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
   const handleImportSubmit = async (values) => {
     setSubmitting(true);
     try {
-      const response = await fetch(`${getApiBase()}/inventory/import`, {
+      const result = await apiRequest('/inventory/import', {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
+        body: {
           productId: values.productId,
           batchCode: values.batchCode.trim(),
           quantity: Number(values.quantity),
           costPrice: Number(values.costPrice),
           expirationDate: values.expirationDate ? values.expirationDate : null,
           reason: values.reason ? values.reason.trim() : 'Nhập kho lô mới',
-        }),
+        },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Nhập kho thành công!');
-        setImportOpen(false);
-        importForm.resetFields();
-        fetchAllData();
-      } else {
-        messageApi.error(result.message || 'Nhập kho thất bại!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi nhập kho!');
+      messageApi.success(result.message || 'Nhập kho thành công!');
+      setImportOpen(false);
+      importForm.resetFields();
+      fetchAllData();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Nhập kho thất bại!');
     } finally {
       setSubmitting(false);
     }
@@ -310,29 +260,19 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
     if (!adjustBatchTarget) return;
     setSubmitting(true);
     try {
-      const response = await fetch(`${getApiBase()}/inventory/batches/${adjustBatchTarget._id}/adjust`, {
+      const result = await apiRequest(`/inventory/batches/${adjustBatchTarget._id}/adjust`, {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
+        body: {
           actualQuantity: Number(values.actualQuantity),
           reason: values.reason.trim(),
-        }),
+        },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Điều chỉnh kiểm kê thành công!');
-        setAdjustBatchTarget(null);
-        adjustForm.resetFields();
-        fetchAllData();
-      } else {
-        messageApi.error(result.message || 'Điều chỉnh kiểm kê thất bại!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi kiểm kê!');
+      messageApi.success(result.message || 'Điều chỉnh kiểm kê thành công!');
+      setAdjustBatchTarget(null);
+      adjustForm.resetFields();
+      fetchAllData();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Điều chỉnh kiểm kê thất bại!');
     } finally {
       setSubmitting(false);
     }
@@ -351,29 +291,19 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
     if (!disposeBatchTarget) return;
     setSubmitting(true);
     try {
-      const response = await fetch(`${getApiBase()}/inventory/batches/${disposeBatchTarget._id}/dispose`, {
+      const result = await apiRequest(`/inventory/batches/${disposeBatchTarget._id}/dispose`, {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
+        body: {
           disposeQuantity: Number(values.disposeQuantity),
           reason: values.reason.trim(),
-        }),
+        },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Xuất hủy lô hàng thành công!');
-        setDisposeBatchTarget(null);
-        disposeForm.resetFields();
-        fetchAllData();
-      } else {
-        messageApi.error(result.message || 'Xuất hủy lô hàng thất bại!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi xuất hủy!');
+      messageApi.success(result.message || 'Xuất hủy lô hàng thành công!');
+      setDisposeBatchTarget(null);
+      disposeForm.resetFields();
+      fetchAllData();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Xuất hủy lô hàng thất bại!');
     } finally {
       setSubmitting(false);
     }
@@ -390,29 +320,16 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
     if (!minStockTarget) return;
     setSubmitting(true);
     try {
-      const response = await fetch(
-        `${getApiBase()}/inventory/products/${minStockTarget._id}/min-stock`,
-        {
-          method: 'PATCH',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({ minStock: Number(values.minStock) }),
-        }
-      );
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Cập nhật định mức tồn tối thiểu thành công!');
-        setMinStockTarget(null);
-        minStockForm.resetFields();
-        fetchAllData();
-      } else {
-        messageApi.error(result.message || 'Cập nhật định mức thất bại!');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi cập nhật định mức!');
+      const result = await apiRequest(`/inventory/products/${minStockTarget._id}/min-stock`, {
+        method: 'PATCH',
+        body: { minStock: Number(values.minStock) },
+      });
+      messageApi.success(result.message || 'Cập nhật định mức tồn tối thiểu thành công!');
+      setMinStockTarget(null);
+      minStockForm.resetFields();
+      fetchAllData();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Cập nhật định mức thất bại!');
     } finally {
       setSubmitting(false);
     }
@@ -1270,7 +1187,6 @@ export default function InventoryScreen({ username, onLogout, onUnauthorized }) 
       <ChangePasswordModal
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
-        onUnauthorized={onUnauthorized}
       />
 
       <Modal

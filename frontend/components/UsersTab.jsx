@@ -12,9 +12,9 @@ import {
   Space,
   message,
 } from 'antd';
-import { getApiBase, getAuthHeaders } from '@/lib/api';
+import { apiRequest, notifyApiError } from '@/lib/api';
 
-export default function UsersTab({ onUnauthorized }) {
+export default function UsersTab() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -27,25 +27,14 @@ export default function UsersTab({ onUnauthorized }) {
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${getApiBase()}/users`, {
-        headers: getAuthHeaders(),
-      });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        setUsers(result.data);
-      } else {
-        messageApi.error(result.message || 'Không thể lấy danh sách nhân viên');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi tải nhân viên');
+      const result = await apiRequest('/users');
+      setUsers(result.data);
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể lấy danh sách nhân viên');
     } finally {
       setLoading(false);
     }
-  }, [messageApi, onUnauthorized]);
+  }, [messageApi]);
 
   useEffect(() => {
     fetchUsers();
@@ -54,30 +43,16 @@ export default function UsersTab({ onUnauthorized }) {
   const handleCreateUser = async (values) => {
     setSubmitting(true);
     try {
-      const response = await fetch(`${getApiBase()}/auth/register`, {
+      const result = await apiRequest('/auth/register', {
         method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          username: values.username.trim(),
-          password: values.password,
-          role: values.role,
-        }),
+        body: { username: values.username.trim(), password: values.password, role: values.role },
       });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Tạo tài khoản nhân viên thành công');
-        setCreateOpen(false);
-        createForm.resetFields();
-        fetchUsers();
-      } else {
-        messageApi.error(result.message || 'Không thể tạo tài khoản');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi tạo tài khoản');
+      messageApi.success(result.message || 'Tạo tài khoản nhân viên thành công');
+      setCreateOpen(false);
+      createForm.resetFields();
+      fetchUsers();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Không thể tạo tài khoản');
     } finally {
       setSubmitting(false);
     }
@@ -85,24 +60,11 @@ export default function UsersTab({ onUnauthorized }) {
 
   const handlePatchUser = async (userId, payload) => {
     try {
-      const response = await fetch(`${getApiBase()}/users/${userId}`, {
-        method: 'PATCH',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
-      });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Cập nhật nhân viên thành công');
-        fetchUsers();
-      } else {
-        messageApi.error(result.message || 'Cập nhật thất bại');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi cập nhật nhân viên');
+      const result = await apiRequest(`/users/${userId}`, { method: 'PATCH', body: payload });
+      messageApi.success(result.message || 'Cập nhật nhân viên thành công');
+      fetchUsers();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Cập nhật thất bại');
     }
   };
 
@@ -110,25 +72,12 @@ export default function UsersTab({ onUnauthorized }) {
     if (!resetUser) return;
     setSubmitting(true);
     try {
-      const response = await fetch(`${getApiBase()}/users/${resetUser._id}/reset-password`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ newPassword: values.newPassword }),
-      });
-      if (response.status === 401) {
-        if (onUnauthorized) onUnauthorized();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok && result.success) {
-        messageApi.success(result.message || 'Đặt lại mật khẩu thành công');
-        setResetUser(null);
-        resetForm.resetFields();
-      } else {
-        messageApi.error(result.message || 'Đặt lại mật khẩu thất bại');
-      }
-    } catch {
-      messageApi.error('Lỗi kết nối máy chủ khi đặt lại mật khẩu');
+      const result = await apiRequest(`/users/${resetUser._id}/reset-password`, { method: 'POST', body: { newPassword: values.newPassword } });
+      messageApi.success(result.message || 'Đặt lại mật khẩu thành công');
+      setResetUser(null);
+      resetForm.resetFields();
+    } catch (error) {
+      notifyApiError(messageApi, error, 'Đặt lại mật khẩu thất bại');
     } finally {
       setSubmitting(false);
     }

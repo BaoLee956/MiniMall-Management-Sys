@@ -3,8 +3,8 @@ import mongoose from 'mongoose';
 import Category from '../src/modules/category/category.model.js';
 import Product from '../src/modules/product/product.model.js';
 import Inventory from '../src/modules/inventory/inventory.model.js';
-import Order from '../models/order.model.js';
-import OrderDetail from '../models/orderDetail.model.js';
+import Order from '../src/modules/order/order.model.js';
+import OrderDetail from '../src/modules/order/orderDetail.model.js';
 import { calcEan13CheckDigit } from '../src/modules/product/barcode.js';
 
 dotenv.config();

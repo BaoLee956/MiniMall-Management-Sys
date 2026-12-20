@@ -5,8 +5,8 @@ import userRoutes from './modules/user/user.routes.js';
 import categoryRoutes from './modules/category/category.routes.js';
 import productRoutes from './modules/product/product.routes.js';
 import inventoryRoutes from './modules/inventory/inventory.routes.js';
-import orderRoutes from '../routes/order.routes.js';
-import paymentRoutes from '../routes/payment.routes.js';
+import orderRoutes from './modules/order/order.routes.js';
+import paymentRoutes from './modules/payment/payment.routes.js';
 import restockRoutes from './modules/restock/restock.routes.js';
 import { errorHandler, notFoundHandler } from './core/errors.js';
 
